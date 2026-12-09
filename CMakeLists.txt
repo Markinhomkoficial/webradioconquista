@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(live-call VERSION 0.1.2 LANGUAGES C CXX)
+project(live-call VERSION 0.2.0 LANGUAGES C CXX)
 
 # Plugin configuration
 set(PLUGIN_AUTHOR "Live Call (baseado no ninja-obs-plugin da VDO.Ninja Community)")
@@ -32,6 +32,8 @@ if(MSVC)
     add_compile_options(
         "$<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>"
         "$<$<COMPILE_LANGUAGE:CXX>:/EHsc>"
+        # Fontes em UTF-8 (textos em portugues com acentos)
+        "/utf-8"
     )
 else()
     set(CMAKE_CXX_STANDARD 17)

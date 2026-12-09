@@ -445,9 +445,9 @@ bool VDOAutoSceneManager::isOwnStream(const std::string &streamId) const
 std::string VDOAutoSceneManager::makeSourceName(std::string prefix, const std::string &streamId)
 {
 	if (prefix.empty()) {
-		prefix = "VDO";
+		prefix = "Convidado";
 	}
-	return prefix + "_Cam_" + sanitizeNameToken(streamId);
+	return prefix + " - " + sanitizeNameToken(streamId);
 }
 
 std::string VDOAutoSceneManager::sourceNameForStream(const std::string &streamId) const

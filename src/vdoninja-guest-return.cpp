@@ -81,7 +81,7 @@ video_t *GuestReturnOutput::createSourceVideo(const std::string &uuid)
 	}
 	// Like Virtual Camera, fit the source inside a private scene. This also
 	// handles cameras that report their dimensions only after becoming visible.
-	auto *scene = obs_scene_create_private("VDO.Ninja Return Video");
+	auto *scene = obs_scene_create_private("Live Call - Video do Retorno");
 	auto *item = scene ? obs_scene_add(scene, source) : nullptr;
 	video_t *video = nullptr;
 	if (item) {
@@ -160,8 +160,8 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 	obs_data_set_bool(data, "enable_remote", false);
 	obs_data_set_bool(data, "guest_return", true);
 	obs_data_set_int(data, "audio_encoder_index", 0);
-	service_ = obs_service_create("livecall_service", "VDO.Ninja Guest Return", data, nullptr);
-	output_ = obs_output_create("livecall_output", "VDO.Ninja Guest Return", data, nullptr);
+	service_ = obs_service_create("livecall_service", "Live Call - Retorno", data, nullptr);
+	output_ = obs_output_create("livecall_output", "Live Call - Retorno", data, nullptr);
 	obs_data_release(data);
 	if (!service_ || !output_) {
 		error_ = "GuestReturn.CreateFailed";
@@ -176,11 +176,11 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 	obs_data_set_int(videoSettings, "bitrate", settings.videoBitrate);
 	applyPublishEncoderCompatibility(videoSettings);
 	auto *video =
-	    obs_video_encoder_create(settings.videoEncoder.c_str(), "VDO.Ninja Guest Return Video", videoSettings, nullptr);
+	    obs_video_encoder_create(settings.videoEncoder.c_str(), "Live Call - Retorno (video)", videoSettings, nullptr);
 	obs_data_release(videoSettings);
 	auto *audioSettings = obs_encoder_defaults(audioId.c_str());
 	obs_data_set_int(audioSettings, "bitrate", 128);
-	auto *audio = obs_audio_encoder_create(audioId.c_str(), "VDO.Ninja Guest Return Audio", audioSettings,
+	auto *audio = obs_audio_encoder_create(audioId.c_str(), "Live Call - Retorno (audio)", audioSettings,
 	                                       static_cast<size_t>(settings.audioTrack - 1), nullptr);
 	obs_data_release(audioSettings);
 	bool videoConfigured = video != nullptr;

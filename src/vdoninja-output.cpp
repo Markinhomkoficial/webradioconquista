@@ -237,13 +237,13 @@ bool rebindOutputAudioEncodersToOpus(obs_output_t *output, std::string &errorMes
 
 	const std::string opusEncoderId = findAudioEncoderIdForCodec("opus");
 	if (opusEncoderId.empty()) {
-		errorMessage = "Opus audio encoder is unavailable in this OBS build.";
+		errorMessage = "O encoder de áudio Opus não está disponível nesta versão do OBS.";
 		return false;
 	}
 
 	audio_t *audio = obs_get_audio();
 	if (!audio) {
-		errorMessage = "OBS audio subsystem is unavailable.";
+		errorMessage = "O sistema de áudio do OBS não está disponível.";
 		return false;
 	}
 
@@ -278,7 +278,7 @@ bool rebindOutputAudioEncodersToOpus(obs_output_t *output, std::string &errorMes
 		obs_data_release(encoderSettings);
 		if (!opusEncoder) {
 			logError("Failed to create Opus encoder '%s' for output audio index %zu", opusEncoderId.c_str(), i);
-			errorMessage = "Unable to create Opus audio encoder for VDO.Ninja streaming.";
+			errorMessage = "Não foi possível criar o encoder de áudio Opus para o Live Call.";
 			return false;
 		}
 
@@ -447,7 +447,7 @@ static obs_properties_t *vdoninja_output_properties(void *)
 	obs_property_list_add_int(codec, "HEVC / H.265", static_cast<int>(VideoCodec::H265));
 	obs_property_list_add_int(codec, "AV1", static_cast<int>(VideoCodec::AV1));
 	obs_property_set_long_description(
-	    codec, "Publishing uses the codec of the video encoder selected in OBS Output settings.");
+	    codec, "O envio usa o codec do encoder de vídeo escolhido em Configurações > Saída do OBS.");
 
 	obs_properties_add_int(props, "bitrate", tr("Bitrate", "Bitrate (kbps)"), 500, 50000, 100);
 	obs_properties_add_int(props, "max_viewers", tr("MaxViewers", "Max Viewers"), 1, 50, 1);
@@ -587,7 +587,7 @@ static void vdoninja_output_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "auto_inbound_room_id", "");
 	obs_data_set_default_string(settings, "auto_inbound_password", "");
 	obs_data_set_default_string(settings, "auto_inbound_target_scene", "");
-	obs_data_set_default_string(settings, "auto_inbound_source_prefix", "VDO");
+	obs_data_set_default_string(settings, "auto_inbound_source_prefix", "Convidado");
 	obs_data_set_default_string(settings, "auto_inbound_base_url", "https://vdo.ninja");
 	obs_data_set_default_bool(settings, "auto_inbound_remove_on_disconnect", true);
 	obs_data_set_default_bool(settings, "auto_inbound_switch_scene", false);
@@ -817,7 +817,7 @@ void VDONinjaOutput::loadSettings(obs_data_t *settings)
 	settings_.autoInbound.height = getIntSetting("auto_inbound_height", 1080);
 
 	if (settings_.autoInbound.sourcePrefix.empty()) {
-		settings_.autoInbound.sourcePrefix = "VDO";
+		settings_.autoInbound.sourcePrefix = "Convidado";
 	}
 	if (settings_.autoInbound.baseUrl.empty()) {
 		settings_.autoInbound.baseUrl = "https://vdo.ninja";
@@ -1008,7 +1008,7 @@ std::string VDONinjaOutput::buildConnectionMapMessage(const std::string &request
 	}
 
 	const std::string localUuid = signaling_ ? signaling_->getLocalUUID() : snap.streamId;
-	const std::string label = snap.streamId.empty() ? "OBS Publisher" : snap.streamId;
+	const std::string label = snap.streamId.empty() ? "Estúdio OBS" : snap.streamId;
 	std::string connections = "[";
 	bool firstConnection = true;
 	for (const ViewerRuntimeSnapshot &viewer : getViewerSnapshots()) {
@@ -1040,7 +1040,7 @@ std::string VDONinjaOutput::buildConnectionMapMessage(const std::string &request
 	connectionMap.add("uuid", localUuid.empty() ? label : localUuid);
 	connectionMap.add("streamID", snap.streamId);
 	connectionMap.add("label", label);
-	connectionMap.add("browser", "OBS VDO.Ninja Plugin");
+	connectionMap.add("browser", "OBS Live Call");
 	connectionMap.addRaw("connections", connections);
 	connectionMap.add("requesterUUID", requestingUuid);
 
@@ -1712,13 +1712,13 @@ bool VDONinjaOutput::start()
 	}
 	if (streamIdSnapshot.empty()) {
 		logError("Stream ID is required");
-		obs_output_set_last_error(output_, "Stream ID is required for VDO.Ninja publishing.");
+		obs_output_set_last_error(output_, "Informe o ID da transmissão para enviar pelo Live Call.");
 		return false;
 	}
 
 	if (!obs_output_can_begin_data_capture(output_, 0)) {
 		logError("Output cannot begin data capture");
-		obs_output_set_last_error(output_, "Unable to begin OBS data capture for VDO.Ninja output.");
+		obs_output_set_last_error(output_, "Não foi possível iniciar a captura do OBS para a saída do Live Call.");
 		return false;
 	}
 
@@ -1726,7 +1726,7 @@ bool VDONinjaOutput::start()
 		const char *encoderCodec = obs_encoder_get_codec(encoder);
 		const auto codec = publishingCodecForEncoder(encoderCodec ? encoderCodec : "");
 		if (!codec) {
-			obs_output_set_last_error(output_, "VDO.Ninja publishing requires an H.264, HEVC or AV1 video encoder.");
+			obs_output_set_last_error(output_, "O envio pelo Live Call exige um encoder de vídeo H.264, HEVC ou AV1.");
 			return false;
 		}
 		{
@@ -1746,8 +1746,8 @@ bool VDONinjaOutput::start()
 			obs_data_release(encoderSettings);
 			if (!compatible) {
 				obs_output_set_last_error(output_, tr("Output.SharedEncoderActive",
-				                                      "Stop the shared recording first, then start "
-				                                      "VDO.Ninja streaming before recording."));
+				                                      "Pare a gravação compartilhada primeiro e inicie o envio do "
+				                                      "Live Call antes de gravar."));
 				logError("Shared recording encoder was started without VDO.Ninja compatibility settings");
 				return false;
 			}
@@ -1772,8 +1772,9 @@ bool VDONinjaOutput::start()
 
 	std::string nonOpusCodec;
 	if (!validateOpusAudioEncoders(output_, nonOpusCodec)) {
-		const std::string error = "VDO.Ninja requires Opus audio. "
-		                          "Set the streaming audio encoder to Opus (Settings -> Output), then retry Go Live.";
+		const std::string error =
+		    "O Live Call exige áudio Opus. "
+		    "Escolha Opus como encoder de áudio da transmissão (Configurações > Saída) e tente de novo.";
 		logError("Refusing to start: active audio encoder codec is '%s' (Opus required)", nonOpusCodec.c_str());
 		obs_output_set_last_error(output_, error.c_str());
 		return false;
@@ -1781,7 +1782,7 @@ bool VDONinjaOutput::start()
 
 	if (!obs_output_initialize_encoders(output_, 0)) {
 		logError("Failed to initialize output encoders");
-		obs_output_set_last_error(output_, "Failed to initialize OBS encoders for VDO.Ninja output.");
+		obs_output_set_last_error(output_, "Falha ao iniciar os encoders do OBS para a saída do Live Call.");
 		return false;
 	}
 	configureH264ProfileLevelId();
@@ -1970,7 +1971,7 @@ void VDONinjaOutput::startThread(OutputSettings settingsSnap)
 			    containsInsensitive(error, "already in use") || containsInsensitive(error, "already claimed");
 			if (streamIdConflict && self->running_) {
 				const std::string conflictMessage =
-				    "Stream ID is already in use. Choose a different Stream ID, then retry Start Streaming.";
+				    "Este ID de transmissão já está em uso. Escolha outro ID e inicie a transmissão de novo.";
 				obs_output_set_last_error(self->output_, conflictMessage.c_str());
 				self->signaling_->setAutoReconnect(false, 0);
 				logError("Stopping publish due to signaling conflict (stream/room already claimed)");
@@ -2342,7 +2343,7 @@ void VDONinjaOutput::startThread(OutputSettings settingsSnap)
 		obs_output_signal_stop(output_, OBS_OUTPUT_ERROR);
 	} catch (...) {
 		logError("VDO.Ninja output start thread crashed: unknown exception");
-		obs_output_set_last_error(output_, "VDO.Ninja output thread crashed unexpectedly.");
+		obs_output_set_last_error(output_, "A saída do Live Call parou inesperadamente.");
 		connected_ = false;
 		running_ = false;
 		stopWhepHost();

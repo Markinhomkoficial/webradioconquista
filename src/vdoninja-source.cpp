@@ -574,7 +574,7 @@ static const char *vdoninja_source_getname(void *)
 
 static const char *vdoninja_native_source_getname(void *)
 {
-	return "VDO.Ninja Native Receiver (Internal)";
+	return "Live Call - Receptor nativo (interno)";
 }
 
 static void *vdoninja_source_create(obs_data_t *settings, obs_source_t *source)
@@ -795,8 +795,8 @@ obs_source_info vdoninja_native_source_info = {
 VDONinjaSource::VDONinjaSource(obs_data_t *settings, obs_source_t *source) : source_(source)
 {
 	sourceWeak_ = obs_source_get_weak_source(source_);
-	browserSourceName_ = "VDO.Ninja Source Child " + generateSessionId();
-	nativeReceiverSourceName_ = "VDO.Ninja Native Child " + generateSessionId();
+	browserSourceName_ = "Live Call - Convidado (interno) " + generateSessionId();
+	nativeReceiverSourceName_ = "Live Call - Nativo (interno) " + generateSessionId();
 	callbackState_ = std::make_shared<AsyncCallbackState<VDONinjaSource>>();
 	callbackState_->owner.store(this, std::memory_order_release);
 	loadSettings(settings);

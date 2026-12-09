@@ -1536,17 +1536,18 @@ const char *signalingConnectErrorLikelyCauses(SignalingConnectErrorCategory cate
 {
 	switch (category) {
 	case SignalingConnectErrorCategory::Tcp:
-		return "DNS failure, bad route, firewall/VPN/proxy blocking port 443, or the server/edge being unreachable";
+		return "falha de DNS, rota de rede, firewall/VPN/proxy bloqueando a porta 443 ou servidor fora do ar";
 	case SignalingConnectErrorCategory::Tls:
-		return "wrong system clock, outdated CA bundle/OpenSSL, HTTPS interception, wrong IP/edge on port 443, or a "
-		       "server/network device closing during TLS handshake";
+		return "relógio do sistema errado, certificados desatualizados, interceptação de HTTPS, IP errado na porta 443 "
+		       "ou "
+		       "um equipamento de rede encerrando a conexão durante o TLS";
 	case SignalingConnectErrorCategory::WebSocketHandshake:
-		return "HTTP upgrade rejected by a reverse proxy/WAF, a non-WebSocket endpoint, or a middlebox altering the "
-		       "WebSocket request";
+		return "upgrade HTTP recusado por proxy reverso/WAF, endereço que não é WebSocket ou um equipamento de rede "
+		       "alterando a requisição WebSocket";
 	case SignalingConnectErrorCategory::Unknown:
 	default:
-		return "check the surrounding [VDO.Ninja/RTC] lines; likely candidates are DNS/routing issues, TLS "
-		       "interception, or the remote closing before WebSocket open";
+		return "veja as linhas [Live Call] próximas no log; as causas mais prováveis são DNS/rota de rede, "
+		       "interceptação de TLS ou o servidor encerrando antes de abrir o WebSocket";
 	}
 }
 

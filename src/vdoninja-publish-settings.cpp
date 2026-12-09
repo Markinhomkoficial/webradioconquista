@@ -225,6 +225,7 @@ std::string buildPublishUrl(const PublishIdentity &identity, bool push)
 	if (!identity.salt.empty() && identity.salt != DEFAULT_SALT)
 		url += "&salt=" + urlEncode(identity.salt);
 	url += buildSignalingUrlParameter(identity.wssHost);
+	url += "&ln=pt-br"; // pagina do convidado em portugues
 	return url;
 }
 
@@ -238,6 +239,7 @@ std::string buildRoomGuestInviteUrl(const PublishIdentity &identity)
 	if (!identity.salt.empty() && identity.salt != DEFAULT_SALT)
 		url += "&salt=" + urlEncode(identity.salt);
 	url += buildSignalingUrlParameter(identity.wssHost);
+	url += "&ln=pt-br"; // pagina do convidado em portugues
 	return url;
 }
 

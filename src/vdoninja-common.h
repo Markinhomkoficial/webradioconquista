@@ -220,7 +220,7 @@ struct AutoInboundSettings {
 	std::string password;
 	std::string salt = DEFAULT_SALT;
 	std::string targetScene;
-	std::string sourcePrefix = "VDO";
+	std::string sourcePrefix = "Convidado";
 	std::string baseUrl = "https://vdo.ninja";
 	std::string wssHost = DEFAULT_WSS_HOST;
 	bool removeOnDisconnect = true;

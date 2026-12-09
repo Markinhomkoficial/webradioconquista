@@ -15,7 +15,31 @@
 #include "vdoninja-module-lifecycle.h"
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("live-call", "en-US")
+// Live Call e sempre em portugues, independente do idioma escolhido no OBS.
+// Equivale a OBS_MODULE_USE_DEFAULT_LOCALE, mas ignora o idioma do OBS e carrega
+// pt-BR por cima do en-US (que fica so como reserva para alguma chave faltando).
+static lookup_t *obs_module_lookup = NULL;
+const char *obs_module_text(const char *val)
+{
+	const char *out = val;
+	text_lookup_getstr(obs_module_lookup, val, &out);
+	return out;
+}
+bool obs_module_get_string(const char *val, const char **out)
+{
+	return text_lookup_getstr(obs_module_lookup, val, out);
+}
+void obs_module_set_locale(const char *)
+{
+	if (obs_module_lookup)
+		text_lookup_destroy(obs_module_lookup);
+	obs_module_lookup = obs_module_load_locale(obs_current_module(), "en-US", "pt-BR");
+}
+void obs_module_free_locale(void)
+{
+	text_lookup_destroy(obs_module_lookup);
+	obs_module_lookup = NULL;
+}
 
 #include <obs-frontend-api.h>
 
@@ -58,7 +82,7 @@ constexpr const char *kVdoNinjaServiceName = "default_service";
 constexpr const char *kRtmpServicesModuleName = "rtmp-services";
 constexpr const char *kVdoCatalogServiceName = "VDO.Ninja";
 constexpr const char *kVdoNinjaControlCenterSourceId = "livecall_control_center";
-constexpr const char *kVdoNinjaControlCenterSourceName = "VDO.Ninja Control Center";
+constexpr const char *kVdoNinjaControlCenterSourceName = "Live Call - Central de Controle";
 constexpr const char *kVdoNinjaDocsHomeLink = "https://steveseguin.github.io/ninja-obs-plugin/";
 constexpr const char *kVdoNinjaQuickStartLink = "https://steveseguin.github.io/ninja-obs-plugin/#quick-start";
 constexpr const char *kVdoNinjaProxyServerUrl = "wss://proxywss.rtc.ninja:443";
@@ -1402,22 +1426,22 @@ static void updateControlCenterStatus(obs_data_t *settings, ControlCenterContext
 	}
 
 	const bool streamingActive = obs_frontend_streaming_active();
-	status << "Streaming: " << (streamingActive ? "active" : "stopped") << "\n";
+	status << "Transmissão: " << (streamingActive ? "ativa" : "parada") << "\n";
 
 	std::ostringstream peers;
-	peers << "Peer telemetry:\n";
+	peers << "Conexões:\n";
 
 	obs_output_t *output = obs_frontend_get_streaming_output();
 	if (!output) {
-		status << "Output: unavailable\n";
-		peers << "(no active streaming output)";
+		status << "Saída: indisponível\n";
+		peers << "(nenhuma saída de transmissão ativa)";
 		obs_data_set_string(settings, "cc_status", status.str().c_str());
 		obs_data_set_string(settings, "cc_peer_stats", peers.str().c_str());
 		return;
 	}
 
 	const char *outputId = obs_output_get_id(output);
-	status << "Output ID: " << (outputId ? outputId : "(unknown)") << "\n";
+	status << "ID da saída: " << (outputId ? outputId : "(desconhecido)") << "\n";
 
 	const uint64_t totalBytes = obs_output_get_total_bytes(output);
 	const int connectTimeMs = obs_output_get_connect_time_ms(output);
@@ -1441,28 +1465,28 @@ static void updateControlCenterStatus(obs_data_t *settings, ControlCenterContext
 		ctx->previousSampleTimeMs = nowMs;
 	}
 
-	status << "Sent: " << formatBytesHuman(totalBytes) << "\n";
-	status << "Connect time: " << connectTimeMs << " ms\n";
-	status << "Instant bitrate: " << static_cast<int>(bitrateKbps) << " kbps\n";
-	status << "Dropped/total frames: " << droppedFrames << "/" << totalFrames << "\n";
-	status << "Congestion: " << congestion << "\n";
+	status << "Enviado: " << formatBytesHuman(totalBytes) << "\n";
+	status << "Tempo de conexão: " << connectTimeMs << " ms\n";
+	status << "Bitrate atual: " << static_cast<int>(bitrateKbps) << " kbps\n";
+	status << "Quadros perdidos/total: " << droppedFrames << "/" << totalFrames << "\n";
+	status << "Congestionamento: " << congestion << "\n";
 	if (lastError && *lastError) {
-		status << "Last error: " << lastError << "\n";
+		status << "Último erro: " << lastError << "\n";
 	}
 
 	auto *typedOutput = (outputId && strcmp(outputId, "livecall_output") == 0)
 	                        ? static_cast<VDONinjaOutput *>(obs_obj_get_data(output))
 	                        : nullptr;
 	if (typedOutput) {
-		status << "Connected to signaling: " << (typedOutput->isConnected() ? "yes" : "no") << "\n";
-		status << "Viewer count: " << typedOutput->getViewerCount() << "\n";
+		status << "Conectado à sinalização: " << (typedOutput->isConnected() ? "sim" : "não") << "\n";
+		status << "Espectadores: " << typedOutput->getViewerCount() << "\n";
 
 		const int64_t uptimeMs = typedOutput->getUptimeMs();
-		status << "Uptime: " << (uptimeMs / 1000) << " s\n";
+		status << "Tempo no ar: " << (uptimeMs / 1000) << " s\n";
 
 		const auto snapshots = typedOutput->getViewerSnapshots();
 		if (snapshots.empty()) {
-			peers << "(no peers)";
+			peers << "(nenhuma conexão)";
 		} else {
 			for (const auto &snapshot : snapshots) {
 				peers << "- " << snapshot.uuid << " | role=" << snapshot.role << " | state=" << snapshot.state
@@ -1477,7 +1501,7 @@ static void updateControlCenterStatus(obs_data_t *settings, ControlCenterContext
 			}
 		}
 	} else {
-		peers << "(stream output is not a VDO.Ninja output)";
+		peers << "(a saída de transmissão atual não é do Live Call)";
 	}
 
 	obs_data_set_string(settings, "cc_status", status.str().c_str());
@@ -1506,7 +1530,7 @@ static bool controlCenterLoadActiveClicked(obs_properties_t *, obs_property_t *,
 
 	obs_service_t *currentService = obs_frontend_get_streaming_service();
 	seedVdoNinjaSettingsFromCurrentService(currentService, settings);
-	updateControlCenterStatus(settings, ctx, "Loaded settings from active stream service.");
+	updateControlCenterStatus(settings, ctx, "Configurações carregadas do serviço de transmissão ativo.");
 
 	obs_source_update(ctx->source, settings);
 	obs_data_release(settings);
@@ -1526,15 +1550,16 @@ static bool controlCenterApplyClicked(obs_properties_t *, obs_property_t *, void
 	}
 
 	if (obs_frontend_streaming_active()) {
-		updateControlCenterStatus(settings, ctx, "Cannot apply service settings while streaming is active.");
+		updateControlCenterStatus(settings, ctx, "Não é possível aplicar o serviço enquanto a transmissão está ativa.");
 		obs_source_update(ctx->source, settings);
 		obs_data_release(settings);
 		return true;
 	}
 
 	const bool ok = activateVdoNinjaServiceFromSettings(settings, true, false);
-	updateControlCenterStatus(
-	    settings, ctx, ok ? "VDO.Ninja stream service configured." : "Failed to configure VDO.Ninja stream service.");
+	updateControlCenterStatus(settings, ctx,
+	                          ok ? "Serviço de transmissão do Live Call configurado."
+	                             : "Falha ao configurar o serviço de transmissão do Live Call.");
 	obs_source_update(ctx->source, settings);
 	obs_data_release(settings);
 	return true;
@@ -1555,15 +1580,16 @@ static bool controlCenterStartClicked(obs_properties_t *, obs_property_t *, void
 	if (!obs_frontend_streaming_active()) {
 		const bool applied = activateVdoNinjaServiceFromSettings(settings, true, true);
 		if (!applied) {
-			updateControlCenterStatus(settings, ctx, "Unable to activate VDO.Ninja service; start aborted.");
+			updateControlCenterStatus(settings, ctx,
+			                          "Não foi possível ativar o serviço do Live Call; início cancelado.");
 			obs_source_update(ctx->source, settings);
 			obs_data_release(settings);
 			return true;
 		}
 		obs_frontend_streaming_start();
-		updateControlCenterStatus(settings, ctx, "Requested streaming start.");
+		updateControlCenterStatus(settings, ctx, "Início da transmissão solicitado.");
 	} else {
-		updateControlCenterStatus(settings, ctx, "Streaming already active.");
+		updateControlCenterStatus(settings, ctx, "A transmissão já está ativa.");
 	}
 
 	obs_source_update(ctx->source, settings);
@@ -1585,9 +1611,9 @@ static bool controlCenterStopClicked(obs_properties_t *, obs_property_t *, void 
 
 	if (obs_frontend_streaming_active()) {
 		obs_frontend_streaming_stop();
-		updateControlCenterStatus(settings, ctx, "Requested streaming stop.");
+		updateControlCenterStatus(settings, ctx, "Parada da transmissão solicitada.");
 	} else {
-		updateControlCenterStatus(settings, ctx, "Streaming is already stopped.");
+		updateControlCenterStatus(settings, ctx, "A transmissão já está parada.");
 	}
 
 	obs_source_update(ctx->source, settings);
@@ -1607,7 +1633,7 @@ static bool controlCenterRefreshClicked(obs_properties_t *, obs_property_t *, vo
 		return false;
 	}
 
-	updateControlCenterStatus(settings, ctx, "Status refreshed.");
+	updateControlCenterStatus(settings, ctx, "Status atualizado.");
 	obs_source_update(ctx->source, settings);
 	obs_data_release(settings);
 	return true;
@@ -1639,11 +1665,11 @@ static bool controlCenterCopyPushUrlClicked(obs_properties_t *, obs_property_t *
 	}
 
 	if (pushUrl.empty()) {
-		updateControlCenterStatus(settings, ctx, "No publish URL available yet. Set Stream ID first.");
+		updateControlCenterStatus(settings, ctx, "Ainda não há link de envio. Defina o ID da transmissão primeiro.");
 	} else if (copyTextToClipboard(pushUrl)) {
-		updateControlCenterStatus(settings, ctx, "Copied publish URL to clipboard.");
+		updateControlCenterStatus(settings, ctx, "Link de envio copiado.");
 	} else {
-		updateControlCenterStatus(settings, ctx, "Unable to copy publish URL to clipboard on this platform.");
+		updateControlCenterStatus(settings, ctx, "Não foi possível copiar o link de envio.");
 	}
 
 	obs_source_update(ctx->source, settings);
@@ -1677,11 +1703,12 @@ static bool controlCenterCopyViewUrlClicked(obs_properties_t *, obs_property_t *
 	}
 
 	if (viewUrl.empty()) {
-		updateControlCenterStatus(settings, ctx, "No viewer URL available yet. Set Stream ID first.");
+		updateControlCenterStatus(settings, ctx,
+		                          "Ainda não há link de visualização. Defina o ID da transmissão primeiro.");
 	} else if (copyTextToClipboard(viewUrl)) {
-		updateControlCenterStatus(settings, ctx, "Copied viewer URL to clipboard.");
+		updateControlCenterStatus(settings, ctx, "Link de visualização copiado.");
 	} else {
-		updateControlCenterStatus(settings, ctx, "Unable to copy viewer URL to clipboard on this platform.");
+		updateControlCenterStatus(settings, ctx, "Não foi possível copiar o link de visualização.");
 	}
 
 	obs_source_update(ctx->source, settings);
@@ -1704,7 +1731,7 @@ static void *vdoninja_control_center_create(obs_data_t *settings, obs_source_t *
 	obs_service_t *currentService = obs_frontend_get_streaming_service();
 	seedVdoNinjaSettingsFromCurrentService(currentService, settings);
 
-	updateControlCenterStatus(settings, ctx, "Control Center ready.");
+	updateControlCenterStatus(settings, ctx, "Central de controle pronta.");
 	return ctx;
 }
 
@@ -1883,14 +1910,8 @@ static obs_properties_t *vdoninja_control_center_properties(void *data)
 static void vdoninja_control_center_defaults(obs_data_t *settings)
 {
 	const std::string defaultStreamId = generateSessionId();
-	obs_data_set_default_string(settings, "cc_intro",
-	                            "Publish-first control center: configure and start VDO.Ninja publishing from OBS. "
-	                            "External push links are not auto-ingested.");
-	obs_data_set_default_string(settings, "cc_mode_note",
-	                            "Publishing uses OBS Start Streaming pipeline. Control Center Start/Stop are shortcuts "
-	                            "for OBS Start/Stop Streaming "
-	                            "and cannot run in parallel with another stream destination. Ingest is separate and "
-	                            "not auto-created from external push links.");
+	obs_data_set_default_string(settings, "cc_intro", obs_module_text("ControlCenter.Intro"));
+	obs_data_set_default_string(settings, "cc_mode_note", obs_module_text("ControlCenter.ModeNote"));
 	obs_data_set_default_string(settings, "stream_id", defaultStreamId.c_str());
 	obs_data_set_default_string(settings, "room_id", "");
 	obs_data_set_default_string(settings, "password", "");
@@ -1912,7 +1933,8 @@ static void vdoninja_control_center_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "adaptive_bitrate_min", 500);
 	obs_data_set_default_string(settings, "cc_push_url", "");
 	obs_data_set_default_string(settings, "cc_view_url", "");
-	obs_data_set_default_string(settings, "cc_status", "Press 'Refresh Runtime Stats' to sample live metrics.");
+	obs_data_set_default_string(settings, "cc_status",
+	                            "Clique em 'Atualizar estatísticas' para ver os números ao vivo.");
 	obs_data_set_default_string(settings, "cc_peer_stats", "");
 }
 
@@ -2068,7 +2090,7 @@ static obs_source_t *getOrCreateControlCenterSource()
 	vdoninja_control_center_defaults(settings);
 	obs_service_t *currentService = obs_frontend_get_streaming_service();
 	seedVdoNinjaSettingsFromCurrentService(currentService, settings);
-	updateControlCenterStatus(settings, nullptr, "Control Center ready.");
+	updateControlCenterStatus(settings, nullptr, "Central de controle pronta.");
 
 	gControlCenterSource =
 	    obs_source_create_private(kVdoNinjaControlCenterSourceId, kVdoNinjaControlCenterSourceName, settings);

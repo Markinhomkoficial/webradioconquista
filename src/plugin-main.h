@@ -7,7 +7,7 @@
 
 #include <obs-module.h>
 
-#define PLUGIN_VERSION "0.1.2"
+#define PLUGIN_VERSION "0.2.0"
 
 #ifdef __cplusplus
 extern "C" {
