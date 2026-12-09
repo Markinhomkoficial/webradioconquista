@@ -2,7 +2,7 @@ param(
     [string]$SourceDir = "install",
     [string]$OutputDir = ".",
     [string]$Version = "",
-    [string]$OutputBaseFilename = "obs-vdoninja-windows-x64-setup",
+    [string]$OutputBaseFilename = "live-call-windows-x64-setup",
     [string]$InnoScript = "packaging/windows/installer-Windows.iss"
 )
 
@@ -41,7 +41,7 @@ function Resolve-Version {
         throw "CMakeLists.txt not found and -Version was not provided."
     }
 
-    $line = Select-String -Path $cmake -Pattern "project\(obs-vdoninja VERSION ([0-9]+\.[0-9]+\.[0-9]+)"
+    $line = Select-String -Path $cmake -Pattern "project\(live-call VERSION ([0-9]+\.[0-9]+\.[0-9]+)"
     if (-not $line) {
         throw "Unable to derive plugin version from CMakeLists.txt. Pass -Version explicitly."
     }
@@ -64,8 +64,8 @@ $resolvedSource = Resolve-Path $SourceDir
 $resolvedOutput = Resolve-Path $OutputDir
 $resolvedScript = Resolve-Path $InnoScript
 
-if (-not (Test-Path (Join-Path $resolvedSource "obs-plugins\64bit\obs-vdoninja.dll"))) {
-    throw "Missing plugin payload in '$resolvedSource\obs-plugins\64bit\obs-vdoninja.dll'."
+if (-not (Test-Path (Join-Path $resolvedSource "live-call\bin\64bit\live-call.dll"))) {
+    throw "Missing plugin payload in '$resolvedSource\live-call\bin\64bit\live-call.dll'."
 }
 
 $iscc = Resolve-IsccPath

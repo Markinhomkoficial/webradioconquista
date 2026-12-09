@@ -1,0 +1,212 @@
+name: Live Call - Windows
+
+# Compila o plugin Live Call para OBS Studio (Windows x64) e gera o
+# instalador .exe e o .zip. Roda a cada push na branch live-call,
+# manualmente pela aba Actions, e em tags lc-v* (que tambem criam um Release).
+
+on:
+  push:
+    branches: [live-call]
+    tags: ['lc-v*']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'server/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN_NAME: live-call
+  LIBDATACHANNEL_VERSION: v0.20.2
+  # SDK de compilacao: o plugin e compilado contra o OBS 32.2.0, a base de
+  # ABI (FFmpeg 8) que o OBS 33.x continua usando. O passo "Validar no OBS 33"
+  # carrega a DLL nos runtimes oficiais do OBS 33 para provar a compatibilidade.
+  OBS_SDK_VERSION: 32.2.0
+  FFMPEG_IMPORTS: avcodec-62.dll,avutil-60.dll,swscale-9.dll,swresample-6.dll
+
+jobs:
+  build-windows:
+    name: Compilar e empacotar (Windows x64)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Instalar dependencias
+        run: |
+          choco install cmake ninja 7zip innosetup -y --no-progress
+          vcpkg install openssl:x64-windows-static-md pthreads:x64-windows-static-md
+
+      - name: Compilar SDK do OBS
+        run: |
+          git clone --depth 1 --branch ${{ env.OBS_SDK_VERSION }} --recurse-submodules https://github.com/obsproject/obs-studio.git obs-studio
+          cd obs-studio
+          cmake --preset windows-ci-x64 -G "Visual Studio 17 2022" -A x64 -B build_x64 `
+            "-DENABLE_BROWSER=OFF" `
+            "-DENABLE_SCRIPTING=OFF" `
+            "-DOBS_VERSION_OVERRIDE=${{ env.OBS_SDK_VERSION }}"
+          cmake --build build_x64 --config RelWithDebInfo --target libobs obs-frontend-api --parallel
+          $sdk = "${{ github.workspace }}\obs-sdk"
+          cmake --install build_x64 --prefix $sdk --config RelWithDebInfo 2>&1 | ForEach-Object { Write-Host $_ }
+          $global:LASTEXITCODE = 0
+          foreach ($d in @("include", "include\util", "include\graphics", "include\media-io", "include\callback", "include\obs-frontend-api", "lib")) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $sdk $d) | Out-Null
+          }
+          if (-not (Test-Path "$sdk\include\obs.h")) { Copy-Item -Path "libobs\*.h" -Destination "$sdk\include" }
+          foreach ($d in @("util", "graphics", "media-io", "callback")) {
+            Copy-Item -Path "libobs\$d\*" -Destination "$sdk\include\$d" -Recurse -ErrorAction SilentlyContinue
+          }
+          Copy-Item -Path "frontend\api\obs-frontend-api.h" -Destination "$sdk\include\obs-frontend-api"
+          if (Test-Path "build_x64\config\obsconfig.h") { Copy-Item "build_x64\config\obsconfig.h" "$sdk\include" }
+          Copy-Item -Path "build_x64\libobs\RelWithDebInfo\obs.lib" -Destination "$sdk\lib"
+          Copy-Item -Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib" -Destination "$sdk\lib"
+
+      - name: Localizar Qt6
+        shell: pwsh
+        run: |
+          $qt6 = Get-ChildItem -Path "${{ github.workspace }}\obs-studio" -Recurse -Filter Qt6Config.cmake -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $qt6) { throw "Qt6Config.cmake nao encontrado nas dependencias do OBS" }
+          "QT6_DIR=$($qt6.Directory.FullName.Replace('\', '/'))" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Compilar libdatachannel
+        run: |
+          git clone --depth 1 --branch ${{ env.LIBDATACHANNEL_VERSION }} https://github.com/paullouisageneau/libdatachannel.git libdatachannel-src
+          git -C "${{ github.workspace }}\libdatachannel-src" submodule update --init --recursive --depth 1
+          python scripts/patch-libdatachannel-relay.py libdatachannel-src
+          if ($LASTEXITCODE -ne 0) { throw "Patch do libdatachannel falhou" }
+          cmake -S "${{ github.workspace }}\libdatachannel-src" -B "${{ github.workspace }}\libdatachannel-build" -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DNO_EXAMPLES=ON -DNO_TESTS=ON `
+            -DUSE_GNUTLS=OFF -DUSE_NICE=OFF "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          cmake --build "${{ github.workspace }}\libdatachannel-build" --target datachannel-static
+
+          function Find-FirstLib([string[]]$patterns) {
+            foreach ($pattern in $patterns) {
+              $m = Get-ChildItem -Path "${{ github.workspace }}\libdatachannel-build" -Recurse -File -Filter $pattern | Select-Object -First 1
+              if ($m) { return $m.FullName.Replace('\', '/') }
+            }
+            return $null
+          }
+          $static = Find-FirstLib @("datachannel-static.lib")
+          if (-not $static) { throw "datachannel-static.lib nao encontrado" }
+          $libs = New-Object System.Collections.Generic.List[string]
+          foreach ($lib in @((Find-FirstLib @("usrsctp.lib")), (Find-FirstLib @("srtp2.lib")), (Find-FirstLib @("juice-static.lib", "juice.lib")), (Find-FirstLib @("ixwebsocket.lib")))) {
+            if ($lib) { $libs.Add($lib) }
+          }
+          $sslDir = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static-md\lib"
+          foreach ($l in @("libssl.lib", "libcrypto.lib")) {
+            $p = Join-Path $sslDir $l
+            if (Test-Path $p) { $libs.Add($p.Replace('\', '/')) }
+          }
+          foreach ($s in @("ws2_32", "crypt32", "bcrypt", "iphlpapi", "secur32", "advapi32", "user32", "shell32")) { $libs.Add($s) }
+          $inc = (Resolve-Path "${{ github.workspace }}\libdatachannel-src\include").Path.Replace('\', '/')
+          $cfgDir = "${{ github.workspace }}\local-libdatachannel"
+          New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+          $joined = ($libs -join ";")
+          @"
+          set(LibDataChannel_FOUND TRUE)
+          if(NOT TARGET LibDataChannel::LibDataChannel)
+            add_library(LibDataChannel::LibDataChannel STATIC IMPORTED)
+            set_target_properties(LibDataChannel::LibDataChannel PROPERTIES
+              IMPORTED_LOCATION "$static"
+              IMPORTED_LOCATION_RELEASE "$static"
+              IMPORTED_LOCATION_RELWITHDEBINFO "$static"
+              IMPORTED_LOCATION_DEBUG "$static"
+              INTERFACE_INCLUDE_DIRECTORIES "$inc"
+              INTERFACE_COMPILE_DEFINITIONS "RTC_STATIC;RTC_ENABLE_WEBSOCKET=1;RTC_ENABLE_MEDIA=1"
+              INTERFACE_LINK_LIBRARIES "$joined"
+            )
+          endif()
+          "@ | Set-Content (Join-Path $cfgDir "LibDataChannelConfig.cmake")
+
+      - name: Configurar plugin
+        run: |
+          function Find-First([string]$dir, [string[]]$patterns) {
+            foreach ($p in $patterns) {
+              $m = Get-ChildItem -Path $dir -Filter $p -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($m) { return $m.FullName }
+            }
+            return $null
+          }
+          $deps = Get-ChildItem -Path "${{ github.workspace }}\obs-studio\.deps" -Directory -Filter "obs-deps-*" |
+            Where-Object { $_.Name -notmatch "qt6" } | Select-Object -First 1
+          if (-not $deps) { throw "Dependencias do OBS (FFmpeg) nao encontradas" }
+          $ffInc = Join-Path $deps.FullName "include"
+          $ffLib = Join-Path $deps.FullName "lib"
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}\local-libdatachannel;${{ github.workspace }}\obs-sdk;$($deps.FullName)" `
+            -DCMAKE_LIBRARY_PATH="$ffLib" `
+            -DCMAKE_INCLUDE_PATH="$ffInc" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md `
+            -DLibDataChannel_DIR="${{ github.workspace }}\local-libdatachannel" `
+            -DOBS_SDK_PATH="${{ github.workspace }}\obs-sdk" `
+            -DFFMPEG_INCLUDE_DIR="$ffInc" `
+            -DFFMPEG_AVCODEC_LIBRARY="$(Find-First $ffLib @('avcodec*.lib'))" `
+            -DFFMPEG_AVUTIL_LIBRARY="$(Find-First $ffLib @('avutil*.lib'))" `
+            -DFFMPEG_SWSCALE_LIBRARY="$(Find-First $ffLib @('swscale*.lib'))" `
+            -DFFMPEG_SWRESAMPLE_LIBRARY="$(Find-First $ffLib @('swresample*.lib'))" `
+            -DBUILD_PLUGIN=ON `
+            "-DQt6_DIR=$env:QT6_DIR"
+
+      - name: Compilar plugin
+        run: cmake --build build
+
+      - name: Empacotar (zip + instalador)
+        run: |
+          cmake --install build --prefix install
+          if (-not (Test-Path "install\live-call\bin\64bit\live-call.dll")) {
+            Get-ChildItem install -Recurse | Select-Object -First 50 | ForEach-Object { Write-Host $_.FullName }
+            throw "live-call.dll nao foi instalada no layout esperado (live-call\bin\64bit)"
+          }
+          Copy-Item LICENSE, README.md, THIRD_PARTY_LICENSES.md install\
+          $base = "${{ env.PLUGIN_NAME }}-windows-x64"
+          7z a "$base.zip" .\install\*
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer-windows.ps1 `
+            -SourceDir "install" -OutputDir "." -OutputBaseFilename "$base-setup"
+
+      - name: Validar no OBS 33 (runtimes oficiais)
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          foreach ($version in @("33.0.0", "33.0.3")) {
+            $rt = Join-Path $env:RUNNER_TEMP "obs-runtime-$version"
+            New-Item -ItemType Directory -Force $rt | Out-Null
+            $zip = Join-Path $rt "obs.zip"
+            Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile $zip
+            Expand-Archive $zip -DestinationPath $rt
+            python scripts/validate-obs-module.py `
+              install/live-call/bin/64bit/live-call.dll install/live-call/data `
+              --obs-library "$rt/bin/64bit/obs.dll" `
+              --runtime-version $version --build-version "${{ env.OBS_SDK_VERSION }}"
+            if ($LASTEXITCODE -ne 0) { throw "O OBS $version nao carregou o plugin" }
+            Remove-Item -LiteralPath $rt -Recurse -Force
+          }
+
+      - name: Publicar artefatos
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-call-windows-x64
+          path: |
+            live-call-windows-x64.zip
+            live-call-windows-x64-setup.exe
+
+      - name: Criar Release (tags lc-v*)
+        if: startsWith(github.ref, 'refs/tags/lc-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Live Call ${{ github.ref_name }}
+          files: |
+            live-call-windows-x64.zip
+            live-call-windows-x64-setup.exe

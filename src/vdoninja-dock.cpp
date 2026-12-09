@@ -42,10 +42,8 @@ VDONinjaDock::VDONinjaDock(QWidget *parent) : QDockWidget(parent)
 
 	setupUi();
 	loadSettings();
-	char *cachePath = obs_module_config_path("update-check.ini");
-	updateChecker_ = new VDONinjaUpdateChecker(PLUGIN_VERSION, QString::fromUtf8(cachePath ? cachePath : ""), this);
-	bfree(cachePath);
-	connect(updateChecker_, &VDONinjaUpdateChecker::statusChanged, this, &VDONinjaDock::updateVersionStatus);
+	// Live Call: o verificador de atualizacoes do projeto original foi desligado
+	// para que o plugin nunca sugira instalar a versao upstream do VDO.Ninja.
 	updateVersionStatus();
 
 	statsTimer = new QTimer(this);
@@ -317,6 +315,10 @@ void VDONinjaDock::setupUi()
 
 void VDONinjaDock::updateVersionStatus()
 {
+	if (!updateChecker_) {
+		lblVersion->setText(QStringLiteral("Live Call v%1").arg(QString::fromUtf8(PLUGIN_VERSION).toHtmlEscaped()));
+		return;
+	}
 	const auto &result = updateChecker_->result();
 	QString status;
 	switch (result.status) {

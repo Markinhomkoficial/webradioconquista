@@ -15,7 +15,7 @@
 #include "vdoninja-module-lifecycle.h"
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("obs-vdoninja", "en-US")
+OBS_MODULE_USE_DEFAULT_LOCALE("live-call", "en-US")
 
 #include <obs-frontend-api.h>
 
@@ -979,12 +979,12 @@ void ensureStreamingServiceExists(void)
 // Plugin information
 const char *obs_module_name(void)
 {
-	return "VDO.Ninja";
+	return "Live Call";
 }
 
 const char *obs_module_description(void)
 {
-	return "VDO.Ninja WebRTC streaming integration for OBS Studio";
+	return "Live Call: convidados e reporteres ao vivo via WebRTC (baseado no VDO.Ninja)";
 }
 
 // Virtual camera output (simplified - registers as a service)

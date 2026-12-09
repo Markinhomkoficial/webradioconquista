@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(obs-vdoninja VERSION 1.1.88 LANGUAGES C CXX)
+project(live-call VERSION 0.1.0 LANGUAGES C CXX)
 
 # Plugin configuration
-set(PLUGIN_AUTHOR "VDO.Ninja Community")
+set(PLUGIN_AUTHOR "Live Call (baseado no ninja-obs-plugin da VDO.Ninja Community)")
 set(PLUGIN_WEBSITE "https://vdo.ninja")
-set(PLUGIN_SUPPORT_URL "https://github.com/steveseguin/ninja-obs-plugin/issues")
+set(PLUGIN_SUPPORT_URL "https://github.com/Markinhomkoficial/webradioconquista/tree/live-call")
 set(PLUGIN_LICENSE "AGPL-3.0-only")
 
 # Options
@@ -545,8 +545,9 @@ if(BUILD_PLUGIN)
     include(GNUInstallDirs)
 
     if(WIN32)
-        set(OBS_PLUGIN_DIR "obs-plugins/64bit")
-        set(OBS_DATA_DIR "data/obs-plugins/${PROJECT_NAME}")
+        # Formato novo de plugins do OBS 33+: C:\ProgramData\obs-studio\plugins\<nome>\{bin\64bit,data}
+        set(OBS_PLUGIN_DIR "${PROJECT_NAME}/bin/64bit")
+        set(OBS_DATA_DIR "${PROJECT_NAME}/data")
     elseif(APPLE)
         set(OBS_PLUGIN_DIR "lib/obs-plugins")
         set(OBS_DATA_DIR "share/obs/obs-plugins/${PROJECT_NAME}")
@@ -581,7 +582,7 @@ if(BUILD_PLUGIN)
     )
 
     # CPack configuration
-    set(CPACK_PACKAGE_NAME "obs-vdoninja")
+    set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
     set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
     set(CPACK_PACKAGE_VENDOR ${PLUGIN_AUTHOR})
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "VDO.Ninja integration plugin for OBS Studio")
@@ -1121,7 +1122,7 @@ if(BUILD_RTP_TIMING_TRACE)
     if(NOT BUILD_PLUGIN)
         message(FATAL_ERROR "BUILD_RTP_TIMING_TRACE requires BUILD_PLUGIN=ON")
     endif()
-    target_compile_definitions(obs-vdoninja PRIVATE VDONINJA_ENABLE_TIMING_TRACE)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE VDONINJA_ENABLE_TIMING_TRACE)
 endif()
 if(BUILD_RTP_TIMING_TRACE AND BUILD_TESTS)
     add_executable(vdoninja-rtp-timing-trace-tests tests/test-rtp-timing-trace.cpp src/vdoninja-rtp-repair.cpp)

@@ -1,3 +1,11 @@
+; Instalador do Live Call para OBS Studio 33.0 ou superior (Windows x64).
+;
+; Instala no formato novo de plugins do OBS 33:
+;   C:\ProgramData\obs-studio\plugins\live-call\bin\64bit\live-call.dll
+;   C:\ProgramData\obs-studio\plugins\live-call\data\...
+; Esse local vale para todas as instalacoes do OBS da maquina e nao e
+; marcado como "Legacy" no Gerenciador de Plugins.
+
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0-dev"
 #endif
@@ -11,201 +19,121 @@
 #endif
 
 #ifndef MyOutputBaseFilename
-  #define MyOutputBaseFilename "obs-vdoninja-windows-x64-setup"
+  #define MyOutputBaseFilename "live-call-windows-x64-setup"
 #endif
 
+#define MyPluginName "live-call"
+#define MyMinObsMajor 33
+
 [Setup]
-AppId={{A95D1933-7F52-44D5-89B2-67FE58DC4C52}
-AppName=OBS VDO.Ninja Plugin
+AppId={{6C1E2B7A-4F3D-4E8B-9A51-2D7C0F4B8E13}
+AppName=Live Call para OBS Studio
 AppVersion={#MyAppVersion}
-AppPublisher=VDO.Ninja Community
-AppPublisherURL=https://vdo.ninja
-AppSupportURL=https://github.com/steveseguin/ninja-obs-plugin/issues
-AppUpdatesURL=https://github.com/steveseguin/ninja-obs-plugin/releases
-DefaultDirName={code:GetDefaultObsInstallDir}
-DisableDirPage=no
-AppendDefaultDirName=no
-DirExistsWarning=no
+AppVerName=Live Call {#MyAppVersion}
+AppPublisher=Live Call
+AppPublisherURL=https://github.com/Markinhomkoficial/webradioconquista/tree/live-call
+DefaultDirName={commonappdata}\obs-studio\plugins\{#MyPluginName}
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=dialog
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
-UninstallDisplayName=OBS VDO.Ninja Plugin
-UninstallFilesDir={app}\data\obs-plugins\obs-vdoninja\_installer
-ChangesAssociations=no
+UninstallDisplayName=Live Call para OBS Studio
+UninstallFilesDir={app}\_uninstall
 CloseApplications=yes
-CloseApplicationsFilter=obs64.exe,obs32.exe
+CloseApplicationsFilter=obs64.exe
 RestartApplications=no
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Messages]
-WizardSelectDir=Select OBS Studio
-SelectDirDesc=Which OBS Studio installation should receive the plugin?
-SelectDirLabel3=Confirm the OBS Studio folder below. For a custom or portable build, choose its folder or use "Select obs64.exe...".
-SelectDirBrowseLabel=Choose the existing OBS root containing bin\64bit\obs64.exe, not the bin or obs-plugins subfolder.
-ReadyMemoDir=OBS Studio folder:
-
-[Tasks]
-Name: "firewallprivate"; Description: "Allow this OBS installation to make peer-to-peer connections on private networks"; GroupDescription: "Optional Windows Firewall access (UDP):"; Flags: unchecked
-Name: "firewallpublic"; Description: "Allow this OBS installation to make peer-to-peer connections on public networks"; GroupDescription: "Optional Windows Firewall access (UDP):"; Flags: unchecked
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]
-Source: "{#MySourceDir}\configure-windows-firewall.ps1"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\_installer"; Flags: ignoreversion
-Source: "{#MySourceDir}\obs-plugins\64bit\*"; DestDir: "{app}\obs-plugins\64bit"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#MySourceDir}\data\obs-plugins\obs-vdoninja\*"; DestDir: "{app}\data\obs-plugins\obs-vdoninja"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#MySourceDir}\LICENSE"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\docs"; Flags: ignoreversion
-Source: "{#MySourceDir}\INSTALL.md"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\docs"; Flags: ignoreversion
-Source: "{#MySourceDir}\QUICKSTART.md"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\docs"; Flags: ignoreversion
-Source: "{#MySourceDir}\README.md"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\docs"; Flags: ignoreversion
-Source: "{#MySourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\data\obs-plugins\obs-vdoninja\docs"; Flags: ignoreversion
+Source: "{#MySourceDir}\{#MyPluginName}\bin\64bit\*"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\{#MyPluginName}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\LICENSE"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "{#MySourceDir}\README.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "{#MySourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}"
 
 [Run]
-Filename: "{app}\bin\64bit\obs64.exe"; WorkingDir: "{app}\bin\64bit"; Description: "Launch the selected OBS Studio now"; Flags: nowait postinstall skipifsilent unchecked; Check: FileExists(ExpandConstant('{app}\bin\64bit\obs64.exe'))
-Filename: "https://steveseguin.github.io/ninja-obs-plugin/#quick-start"; Description: "Open web Quick Start guide"; Flags: shellexec nowait postinstall skipifsilent
+Filename: "{code:GetObsExe}"; WorkingDir: "{code:GetObsBinDir}"; Description: "Abrir o OBS Studio agora"; Flags: nowait postinstall skipifsilent unchecked; Check: ObsExeExists
 
 [Code]
-function IsObsInstallDir(const InstallDir: string): Boolean;
-begin
-  Result := FileExists(AddBackslash(InstallDir) + 'bin\64bit\obs64.exe') and
-    FileExists(AddBackslash(InstallDir) + 'bin\64bit\obs.dll');
-end;
-
-function QueryObsInstallDir(const RootKey: Integer; var InstallDir: string): Boolean;
-begin
-  { Official OBS installers register their root here. }
-  Result := RegQueryStringValue(RootKey, 'SOFTWARE\OBS Studio', '', InstallDir);
-  if Result and IsObsInstallDir(InstallDir) then
-    exit;
-
-  Result := RegQueryStringValue(RootKey,
-    'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OBS Studio_is1',
-    'InstallLocation', InstallDir);
-  if Result and IsObsInstallDir(InstallDir) then
-    exit;
-
-  Result := False;
-  InstallDir := '';
-end;
-
-function GetDefaultObsInstallDir(Param: string): string;
 var
-  DetectedDir: string;
+  ObsRoot: string;
+
+function IsObsInstallDir(const Dir: string): Boolean;
 begin
-  if QueryObsInstallDir(HKLM64, DetectedDir) then begin
-    Result := DetectedDir;
-    exit;
-  end;
-
-  if QueryObsInstallDir(HKCU64, DetectedDir) then begin
-    Result := DetectedDir;
-    exit;
-  end;
-
-  Result := ExpandConstant('{commonpf64}\obs-studio');
+  Result := (Dir <> '') and FileExists(AddBackslash(Dir) + 'bin\64bit\obs64.exe');
 end;
 
-function ObsDirectoryError(const InstallDir: string): string;
+function FindObsRoot(): string;
+var
+  Dir: string;
 begin
   Result := '';
-  if not IsObsInstallDir(InstallDir) then
-    Result := 'OBS Studio was not found in:' + #13#10 + InstallDir + #13#10#13#10 +
-      'Choose the OBS root folder containing bin\64bit\obs64.exe and bin\64bit\obs.dll.' + #13#10 +
-      'For a custom or portable build, use "Select obs64.exe..." to locate it.';
-end;
-
-procedure SelectObsExecutable(Sender: TObject);
-var
-  FileName, InstallDir, ErrorMessage: string;
-begin
-  FileName := '';
-  if not GetOpenFileName('Select the OBS Studio executable', FileName,
-    WizardDirValue, 'OBS Studio (obs64.exe)|obs64.exe', 'exe') then
-    exit;
-
-  InstallDir := ExtractFileDir(ExtractFileDir(ExtractFileDir(FileName)));
-  ErrorMessage := ObsDirectoryError(InstallDir);
-  if (CompareText(FileName, AddBackslash(InstallDir) + 'bin\64bit\obs64.exe') <> 0) or
-    (ErrorMessage <> '') then begin
-    MsgBox('Select obs64.exe inside the OBS installation''s bin\64bit folder.', mbError, MB_OK);
+  if RegQueryStringValue(HKLM64, 'SOFTWARE\OBS Studio', '', Dir) and IsObsInstallDir(Dir) then begin
+    Result := Dir;
     exit;
   end;
-  WizardForm.DirEdit.Text := InstallDir;
+  if RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OBS Studio',
+    'InstallLocation', Dir) and IsObsInstallDir(Dir) then begin
+    Result := Dir;
+    exit;
+  end;
+  Dir := ExpandConstant('{commonpf64}\obs-studio');
+  if IsObsInstallDir(Dir) then
+    Result := Dir;
 end;
 
-procedure InitializeWizard;
+function GetObsMajorVersion(const Root: string): Integer;
 var
-  SelectExeButton: TNewButton;
+  MS, LS: Cardinal;
 begin
-  SelectExeButton := TNewButton.Create(WizardForm);
-  SelectExeButton.Parent := WizardForm.SelectDirPage;
-  SelectExeButton.Left := WizardForm.DirEdit.Left;
-  SelectExeButton.Top := WizardForm.DirEdit.Top + WizardForm.DirEdit.Height + ScaleY(12);
-  SelectExeButton.Width := ScaleX(160);
-  SelectExeButton.Height := WizardForm.DirBrowseButton.Height;
-  SelectExeButton.Caption := 'Select obs64.exe...';
-  SelectExeButton.OnClick := @SelectObsExecutable;
+  Result := 0;
+  if GetVersionNumbers(AddBackslash(Root) + 'bin\64bit\obs64.exe', MS, LS) then
+    Result := MS shr 16;
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+function GetObsExe(Param: string): string;
+begin
+  Result := AddBackslash(ObsRoot) + 'bin\64bit\obs64.exe';
+end;
+
+function GetObsBinDir(Param: string): string;
+begin
+  Result := AddBackslash(ObsRoot) + 'bin\64bit';
+end;
+
+function ObsExeExists(): Boolean;
+begin
+  Result := IsObsInstallDir(ObsRoot);
+end;
+
+function InitializeSetup(): Boolean;
 var
-  ErrorMessage: string;
+  Major: Integer;
 begin
   Result := True;
-  if CurPageID = wpSelectDir then begin
-    ErrorMessage := ObsDirectoryError(WizardDirValue);
-    Result := ErrorMessage = '';
-    if not Result then
-      SuppressibleMsgBox(ErrorMessage, mbError, MB_OK, IDOK);
+  ObsRoot := FindObsRoot();
+  if ObsRoot = '' then begin
+    Result := MsgBox('O OBS Studio nao foi encontrado neste computador.' + #13#10#13#10 +
+      'O Live Call precisa do OBS Studio {#MyMinObsMajor}.0 ou superior. ' +
+      'Deseja instalar o plugin mesmo assim?', mbConfirmation, MB_YESNO) = IDYES;
+    exit;
   end;
-end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): string;
-begin
-  { Also validate /DIR overrides and silent installs before writing anything. }
-  Result := ObsDirectoryError(ExpandConstant('{app}'));
-end;
-
-procedure ConfigureFirewall(const Action, Profiles: string);
-var
-  ResultCode: Integer;
-  Parameters: string;
-begin
-  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{app}\data\obs-plugins\obs-vdoninja\_installer\configure-windows-firewall.ps1') +
-    '" -ObsExe "' + ExpandConstant('{app}\bin\64bit\obs64.exe') +
-    '" -Action ' + Action + ' -Profiles "' + Profiles + '"';
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then begin
-    Log('VDO.Ninja firewall configuration failed.');
-    if Action = 'Add' then
-      SuppressibleMsgBox('The plugin was installed, but Windows Firewall access could not be configured.' + #13#10 + 'Allow the selected obs64.exe through Windows Firewall for the networks you use, or contact your administrator.',
-        mbInformation, MB_OK, IDOK);
-  end;
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-var
-  Profiles: string;
-begin
-  if CurStep <> ssPostInstall then exit;
-  Profiles := '';
-  if WizardIsTaskSelected('firewallprivate') then Profiles := 'Private';
-  if WizardIsTaskSelected('firewallpublic') then begin
-    if Profiles <> '' then Profiles := Profiles + ',';
-    Profiles := Profiles + 'Public';
-  end;
-  if Profiles <> '' then ConfigureFirewall('Add', Profiles);
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if CurUninstallStep = usUninstall then ConfigureFirewall('Remove', 'Private');
+  Major := GetObsMajorVersion(ObsRoot);
+  if (Major > 0) and (Major < {#MyMinObsMajor}) then
+    Result := MsgBox('A versao do OBS Studio instalada (' + IntToStr(Major) + '.x) e anterior a {#MyMinObsMajor}.0.' + #13#10#13#10 +
+      'O Live Call foi feito para o OBS Studio {#MyMinObsMajor}.0 ou superior e pode nao carregar nesta versao. ' +
+      'Atualize o OBS em Ajuda > Verificar atualizacoes.' + #13#10#13#10 +
+      'Deseja continuar mesmo assim?', mbConfirmation, MB_YESNO) = IDYES;
 end;
