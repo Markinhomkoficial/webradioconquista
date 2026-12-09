@@ -1,0 +1,23 @@
+Hi Matt,
+
+SSN can show which creator's channel a message, Super Chat, membership or gift came from, including in the queue. Enable “Show originating channel name” using this guide:
+https://socialstream.ninja/beta/docs/channel-names-guide.html
+
+For the VDO.Ninja OBS plugin, please use v1.1.79:
+https://github.com/steveseguin/ninja-obs-plugin/releases/tag/v1.1.79
+
+Yes—everyone who joins using the plugin's “Copy room guest invite” link can see your OBS program and hear its return audio while your normal stream continues. Existing guests should rejoin with that link. The setup guide explains how to avoid echo while guests still hear one another through the room.
+
+Host setup:
+https://steveseguin.github.io/ninja-obs-plugin/guest-return.html
+
+Guest joining instructions:
+https://steveseguin.github.io/ninja-obs-plugin/guest-return-join.html
+
+Pre-show checklist:
+https://steveseguin.github.io/ninja-obs-plugin/guest-return-rehearsal.html
+
+I've tested the packaged Windows plugin with 20 automated guests. The guide includes two tested presets needing about 26 or 47 Mbps upload for the return, plus your public stream. Please run the checklist with your actual guests and connections before Tuesday.
+
+Thanks,
+Steve

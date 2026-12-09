@@ -1,0 +1,162 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  whep-input:
+    name: WHEP input fuzzing and locales
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check reviewed UI translations
+        run: python3 scripts/check-whep-locales.py
+      - name: Build production parser fuzzer
+        run: |
+          cmake -S . -B build-whep-fuzz -DBUILD_PLUGIN=OFF -DBUILD_WHEP_FUZZER=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          cmake --build build-whep-fuzz --target vdoninja-whep-fuzz --parallel 2
+      - name: Fuzz JSON and SDP with ASan and UBSan
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          cp -r tests/fuzz-corpus/whep "$RUNNER_TEMP/whep-corpus"
+          build-whep-fuzz/vdoninja-whep-fuzz "$RUNNER_TEMP/whep-corpus" -runs=100000 -max_len=65536 -timeout=5 -rss_limit_mb=1024
+
+  windows-installer:
+    name: Windows Installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Validate ZIP and compiled setup installers
+        shell: powershell
+        run: .\tests\test-windows-package.ps1 -RequireCompiler
+      - name: Validate scoped Windows firewall rules
+        shell: powershell
+        run: .\tests\test-windows-firewall.ps1
+      - name: Validate portable OBS test payload staging
+        shell: powershell
+        run: .\tests\test-alpha-validation-common.ps1
+      - name: Validate real Windows firewall integration
+        shell: powershell
+        run: .\tests\test-windows-firewall-live.ps1
+
+  # Run tests on Linux (tests don't require OBS)
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Release-linked wiring policy
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/test-release-linked-wiring.ps1
+
+      - name: Release-linked wiring policy mutations
+        shell: pwsh
+        run: pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File tests/test-release-linked-wiring-policy-mutations.ps1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libssl-dev locales ffmpeg qt6-base-dev libcurl4-openssl-dev
+          sudo localedef -i en_US -f ISO-8859-1 en_US.ISO8859-1
+
+      - name: Configure CMake (tests only)
+        run: cmake -B build -DBUILD_TESTS=ON -DBUILD_PLUGIN=OFF -DBUILD_UPDATE_CHECK_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Linux package regression tests (isolated filesystem)
+        run: sudo python3 tests/test-linux-package.py
+
+      - name: Build tests
+        run: cmake --build build --target vdoninja-tests -j$(nproc)
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate macOS dependency deployment targets
+        run: bash tests/test-macos-deployment-target.sh
+
+      - name: Validate E2E performance measurements
+        run: |
+          node --test tests/test-cleared-screenshot.cjs tests/test-motion-demo-screenshot.cjs tests/test-alpha-capture-cadence.cjs tests/test-alpha-observed-connection.cjs
+          node --test tests/test-obs-performance.cjs tests/test-video-continuity.cjs tests/test-audio-continuity.cjs tests/test-presentation-continuity.cjs tests/test-udp-loss-proxy.cjs tests/test-rtc-timing-probes.cjs tests/test-application-diagnostics.cjs
+          node --test tests/test-recorded-sequence.cjs
+          node --test tests/test-capture-boundary.cjs tests/test-publish-encoder-mode.cjs
+          node --test tests/test-viewer-stats.cjs tests/test-audio-sink-coverage.cjs tests/test-audio-capture-worklet.cjs tests/test-raw-audio-capture-worker.cjs
+          node --test tests/test-receiver-latency.cjs
+          python3 tests/test-rtp-pcap.py
+          python3 tests/test-rtp-timing-analysis.py
+          python3 tests/test-receiver-timing-log.py
+          python3 tests/test-receiver-buffer-sync.py
+          python3 tests/test-av-playout.py
+          python3 tests/test-compositor-timing.py
+          python3 tests/test-firefox-compositor.py
+          python3 tests/test-decode-scheduler.py
+
+  # Run the same suite under AddressSanitizer and UndefinedBehaviorSanitizer.
+  # The suite includes byte-level fuzzers for VP9/H.264 payload parsing, RTCP
+  # feedback/NACK parsing, audio RED construction, data-channel messages, and
+  # signaling normalization. Without a sanitizer those fuzzers only catch hard
+  # crashes -- an out-of-bounds read or signed overflow passes silently.
+  sanitizers:
+    name: Unit Tests (ASan + UBSan)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libssl-dev locales
+          sudo localedef -i en_US -f ISO-8859-1 en_US.ISO8859-1
+
+      - name: Configure CMake (tests only, sanitized)
+        run: |
+          cmake -B build-asan \
+            -DBUILD_TESTS=ON \
+            -DBUILD_PLUGIN=OFF \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build tests
+        run: cmake --build build-asan --target vdoninja-tests -j$(nproc)
+
+      - name: Run tests
+        env:
+          # Leak detection is off: this gate is for memory-safety and UB in the
+          # parsers, and LeakSanitizer would also flag one-time allocations in
+          # third-party test scaffolding that are not defects.
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-asan --output-on-failure
+
+  # Format check
+  format:
+    name: Format Check
+    # Keep the required clang-format-14 package available.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format-14
+
+      - name: Check formatting
+        run: |
+          find src tests \( -name "*.cpp" -o -name "*.h" \) -print0 | xargs -0 clang-format-14 --dry-run --Werror

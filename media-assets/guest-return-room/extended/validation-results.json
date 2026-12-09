@@ -1,0 +1,831 @@
+{
+  "date": "2026-10-31",
+  "binarySha256": "b7309f9222b25a254f4419c79e9bf5b6d323a51f3e3a2bd913894f816fa3a852",
+  "twenty": {
+    "passed": true,
+    "guests": 20,
+    "return": "960x540 at 15fps, 1500kbps",
+    "main": "1280x720 at 30fps to local RTMP",
+    "sampleSeconds": 30.305,
+    "phases": [
+      {
+        "guest": 1,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 2,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 3,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 4,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 5,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 6,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 7,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 8,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 9,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 10,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 11,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 12,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 13,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 14,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 15,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 16,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 17,
+        "frames": 455,
+        "fps": 15.014024088434251,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 18,
+        "frames": 453,
+        "fps": 14.94802837815542,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 19,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 20,
+        "frames": 454,
+        "fps": 14.981026233294836,
+        "otherGuestVideoFrames": 0
+      }
+    ],
+    "statsBefore": {
+      "activeFps": 30.000000300000007,
+      "availableDiskSpace": 53754.828125,
+      "averageFrameRenderTime": 0.700822,
+      "cpuUsage": 3.1307794340208748,
+      "memoryUsage": 676.859375,
+      "outputSkippedFrames": 0,
+      "outputTotalFrames": 17537,
+      "renderSkippedFrames": 0,
+      "renderTotalFrames": 31004,
+      "webSocketSessionIncomingMessages": 83,
+      "webSocketSessionOutgoingMessages": 83
+    },
+    "statsAfter": {
+      "activeFps": 30.000000300000007,
+      "availableDiskSpace": 53745.015625,
+      "averageFrameRenderTime": 0.679329,
+      "cpuUsage": 4.417410137238964,
+      "memoryUsage": 682.8515625,
+      "outputSkippedFrames": 0,
+      "outputTotalFrames": 18447,
+      "renderSkippedFrames": 0,
+      "renderTotalFrames": 31914,
+      "webSocketSessionIncomingMessages": 84,
+      "webSocketSessionOutgoingMessages": 84
+    },
+    "publicActiveAfterReturnStop": true,
+    "rejoinGuest20": true
+  },
+  "unreachableRelay": [
+    {
+      "name": "Director",
+      "stream": "pQexrG3",
+      "broadcast": false,
+      "peers": [
+        {
+          "uuid": "0f840e15-b40c-4719-81be-e76e29430ab1",
+          "stream": "ProgramReturn30f3ad2e",
+          "state": "new",
+          "width": 0,
+          "height": 0,
+          "currentTime": 0,
+          "rtp": []
+        }
+      ]
+    }
+  ],
+  "remote": {
+    "date": "2026-10-31T16:36:22.587Z",
+    "forcedPublisherRelay": true,
+    "profiles": [
+      {
+        "profile": "firefox",
+        "phases": [
+          {
+            "name": "joined",
+            "state": {
+              "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0",
+              "stream": "w3cN8K3",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "stream": "ProgramReturn30f3ad2e",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "relay",
+                  "protocol": "udp",
+                  "incoming": [
+                    {
+                      "kind": "video",
+                      "bytes": 795516,
+                      "frames": 73
+                    },
+                    {
+                      "kind": "audio",
+                      "bytes": 106287,
+                      "energy": 0.3069007476610121,
+                      "samples": 203520
+                    }
+                  ]
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "stream": "X9egFhG",
+                  "state": "connected",
+                  "localCandidate": "host",
+                  "remoteCandidate": "host",
+                  "protocol": "udp",
+                  "incoming": []
+                }
+              ],
+              "videos": [
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 2.472,
+                  "muted": false,
+                  "visible": true
+                },
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 13.413333,
+                  "muted": true,
+                  "visible": true
+                }
+              ],
+              "audioState": "running"
+            }
+          },
+          {
+            "name": "flowing",
+            "state": {
+              "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0",
+              "stream": "w3cN8K3",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "stream": "ProgramReturn30f3ad2e",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "relay",
+                  "protocol": "udp",
+                  "incoming": [
+                    {
+                      "kind": "video",
+                      "bytes": 2692597,
+                      "frames": 252
+                    },
+                    {
+                      "kind": "audio",
+                      "bytes": 256985,
+                      "energy": 0.7577617811116756,
+                      "samples": 493920
+                    }
+                  ]
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "stream": "X9egFhG",
+                  "state": "connected",
+                  "localCandidate": "host",
+                  "remoteCandidate": "host",
+                  "protocol": "udp",
+                  "incoming": []
+                }
+              ],
+              "videos": [
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 8.530666,
+                  "muted": false,
+                  "visible": true
+                },
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 19.472,
+                  "muted": true,
+                  "visible": true
+                }
+              ],
+              "audioState": "running"
+            }
+          }
+        ],
+        "passed": true
+      },
+      {
+        "profile": "ios",
+        "phases": [
+          {
+            "name": "joined",
+            "state": {
+              "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1",
+              "stream": "Ke3VPvD",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "stream": "ProgramReturn30f3ad2e",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "relay",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "incoming": [
+                    {
+                      "kind": "audio",
+                      "bytes": 43912,
+                      "frames": null,
+                      "energy": 0.12188074268817214,
+                      "samples": 84960
+                    },
+                    {
+                      "kind": "video",
+                      "bytes": 534930,
+                      "frames": 51,
+                      "energy": null,
+                      "samples": null
+                    }
+                  ]
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "stream": "X9egFhG",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "incoming": []
+                }
+              ],
+              "videos": [
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 1.7580716666634544,
+                  "muted": false,
+                  "visible": true
+                },
+                {
+                  "width": 720,
+                  "height": 1280,
+                  "playing": true,
+                  "time": 7.822144208330428,
+                  "muted": true,
+                  "visible": true
+                }
+              ],
+              "audioState": "running"
+            }
+          },
+          {
+            "name": "flowing",
+            "state": {
+              "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.1 Mobile/15E148 Safari/604.1",
+              "stream": "Ke3VPvD",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "stream": "ProgramReturn30f3ad2e",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "relay",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "incoming": [
+                    {
+                      "kind": "audio",
+                      "bytes": 214071,
+                      "frames": null,
+                      "energy": 0.6301240894870972,
+                      "samples": 412320
+                    },
+                    {
+                      "kind": "video",
+                      "bytes": 2671749,
+                      "frames": 256,
+                      "energy": null,
+                      "samples": null
+                    }
+                  ]
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "stream": "X9egFhG",
+                  "state": "connected",
+                  "localCandidate": "srflx",
+                  "remoteCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "incoming": []
+                }
+              ],
+              "videos": [
+                {
+                  "width": 1280,
+                  "height": 720,
+                  "playing": true,
+                  "time": 8.575578166666673,
+                  "muted": false,
+                  "visible": true
+                },
+                {
+                  "width": 720,
+                  "height": 1280,
+                  "playing": true,
+                  "time": 14.639633041668276,
+                  "muted": true,
+                  "visible": true
+                }
+              ],
+              "audioState": "running"
+            }
+          }
+        ],
+        "session": "d321b11825c47322b0ee42d835fec0982a0574ec",
+        "permissionsAccepted": 0,
+        "passed": true
+      },
+      {
+        "profile": "android",
+        "phases": [
+          {
+            "name": "joined",
+            "state": {
+              "audioState": "running",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "incoming": [
+                    {
+                      "bytes": 42415,
+                      "energy": 0.11231025867425153,
+                      "frames": null,
+                      "kind": "audio",
+                      "samples": 80640
+                    },
+                    {
+                      "bytes": 316033,
+                      "energy": null,
+                      "frames": 30,
+                      "kind": "video",
+                      "samples": null
+                    }
+                  ],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "relay",
+                  "state": "connected",
+                  "stream": "ProgramReturn30f3ad2e"
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "incoming": [],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "srflx",
+                  "state": "connected",
+                  "stream": "X9egFhG"
+                },
+                {
+                  "id": "561f7907-18c6-43c8-8ef3-99ff8006ee53",
+                  "incoming": [
+                    {
+                      "bytes": 5918,
+                      "energy": 0.02400230079030831,
+                      "frames": null,
+                      "kind": "audio",
+                      "samples": 76800
+                    }
+                  ],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "srflx",
+                  "state": "connected",
+                  "stream": "Ke3VPvD"
+                }
+              ],
+              "stream": "WCN7N2W",
+              "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+              "videos": [
+                {
+                  "height": 720,
+                  "muted": false,
+                  "playing": true,
+                  "time": 1.573,
+                  "visible": true,
+                  "width": 1280
+                },
+                {
+                  "height": 1280,
+                  "muted": true,
+                  "playing": true,
+                  "time": 55462.339731,
+                  "visible": true,
+                  "width": 720
+                }
+              ]
+            }
+          },
+          {
+            "name": "flowing",
+            "state": {
+              "audioState": "running",
+              "peers": [
+                {
+                  "id": "624b6224-27f0-44e5-9713-5fca0dc6b644",
+                  "incoming": [
+                    {
+                      "bytes": 214570,
+                      "energy": 0.6265154042626067,
+                      "frames": null,
+                      "kind": "audio",
+                      "samples": 411840
+                    },
+                    {
+                      "bytes": 2473705,
+                      "energy": null,
+                      "frames": 237,
+                      "kind": "video",
+                      "samples": null
+                    }
+                  ],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "relay",
+                  "state": "connected",
+                  "stream": "ProgramReturn30f3ad2e"
+                },
+                {
+                  "id": "653e6543-dd96-462a-bafd-f6f4176309b3",
+                  "incoming": [],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "srflx",
+                  "state": "connected",
+                  "stream": "X9egFhG"
+                },
+                {
+                  "id": "561f7907-18c6-43c8-8ef3-99ff8006ee53",
+                  "incoming": [
+                    {
+                      "bytes": 31125,
+                      "energy": 0.18495509591159479,
+                      "frames": null,
+                      "kind": "audio",
+                      "samples": 408000
+                    }
+                  ],
+                  "localCandidate": "srflx",
+                  "protocol": "udp",
+                  "relayProtocol": null,
+                  "remoteCandidate": "srflx",
+                  "state": "connected",
+                  "stream": "Ke3VPvD"
+                }
+              ],
+              "stream": "WCN7N2W",
+              "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36",
+              "videos": [
+                {
+                  "height": 720,
+                  "muted": false,
+                  "playing": true,
+                  "time": 8.581,
+                  "visible": true,
+                  "width": 1280
+                },
+                {
+                  "height": 1280,
+                  "muted": true,
+                  "playing": true,
+                  "time": 55469.214741,
+                  "visible": true,
+                  "width": 720
+                }
+              ]
+            }
+          }
+        ],
+        "session": "8eca770582c526938856e4d5e86a55ef4d71374f",
+        "permissionsAccepted": 2,
+        "passed": true
+      }
+    ],
+    "publisherRelayTransport": "udp"
+  },
+  "restart": {
+    "maxHeight": "Up to 540p",
+    "frameRate": "OBS frame rate / 2",
+    "maxViewers": "22",
+    "status": "Return stopped"
+  },
+  "cleanReleaseNativeReceiverRelay": {
+    "passed": true,
+    "pluginSha256": "5df5f4107fcd76eb14ad0261853f026ac750df389c0ea0cf4fdac47da284551a",
+    "route": {
+      "remoteType": "prflx",
+      "protocol": "udp",
+      "sent": [
+        {
+          "kind": "audio",
+          "bytes": 24408
+        },
+        {
+          "kind": "video",
+          "bytes": 260512,
+          "frames": 157
+        }
+      ],
+      "nativeLocalTypes": [
+        "selected ICE route: local=relay",
+        "selected ICE route: local=relay"
+      ],
+      "proof": "Native selected candidates; browser labels its learned remote candidate prflx"
+    },
+    "hashes": [
+      "8877d5a71c1aad45d214f645a111e8be05a7f96fd4d8574b899b667af2e5caa6",
+      "e9d5e3dd827df469809fa207efc2c855eded9b4b28e63968ede0b72d105a047e"
+    ]
+  },
+  "releaseGates": {
+    "version": "1.1.78",
+    "unitCases": 807,
+    "nativeLinkedCases": 88,
+    "archRun": "https://github.com/steveseguin/ninja-obs-plugin/actions/runs/41222607536",
+    "packageRun": "https://github.com/steveseguin/ninja-obs-plugin/actions/runs/41222807492"
+  },
+  "packagedReleaseTwenty": {
+    "version": "1.1.78",
+    "pluginSha256": "2e8f55ff538885dc26201206bc035f4e41dd35e957042ddca035187b59a7929e",
+    "installedUsing": "release ZIP install.ps1 into isolated portable OBS",
+    "releaseChecksumsVerified": true,
+    "guestCount": 20,
+    "passed": true,
+    "unreachableRelay": [
+      {
+        "name": "Director",
+        "stream": "gRPYjA2",
+        "broadcast": false,
+        "peers": [
+          {
+            "uuid": "70f79afd-32ff-4349-877d-cd5abae0ba1c",
+            "stream": "ProgramReturn3ab9e51f",
+            "state": "new",
+            "width": 0,
+            "height": 0,
+            "currentTime": 0,
+            "rtp": []
+          }
+        ]
+      }
+    ],
+    "phases": [
+      {
+        "guest": 1,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 2,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 3,
+        "frames": 455,
+        "fps": 14.955298448593217,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 4,
+        "frames": 455,
+        "fps": 14.955298448593217,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 5,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 6,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 7,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 8,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 9,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 10,
+        "frames": 457,
+        "fps": 15.021036024191428,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 11,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 12,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 13,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 14,
+        "frames": 457,
+        "fps": 15.021036024191428,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 15,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 16,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 17,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 18,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 19,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      },
+      {
+        "guest": 20,
+        "frames": 456,
+        "fps": 14.988167236392322,
+        "otherGuestVideoFrames": 0
+      }
+    ],
+    "sampleSeconds": 30.424,
+    "statsBefore": {
+      "activeFps": 30.000000300000007,
+      "availableDiskSpace": 52876.73046875,
+      "averageFrameRenderTime": 0.893738,
+      "cpuUsage": 2.2063656573634067,
+      "memoryUsage": 669.46484375,
+      "outputSkippedFrames": 0,
+      "outputTotalFrames": 4053,
+      "renderSkippedFrames": 0,
+      "renderTotalFrames": 6104,
+      "webSocketSessionIncomingMessages": 79,
+      "webSocketSessionOutgoingMessages": 79
+    },
+    "statsAfter": {
+      "activeFps": 30.000000300000007,
+      "availableDiskSpace": 52826.921875,
+      "averageFrameRenderTime": 0.963416,
+      "cpuUsage": 4.672791587428582,
+      "memoryUsage": 670.56640625,
+      "outputSkippedFrames": 0,
+      "outputTotalFrames": 4966,
+      "renderSkippedFrames": 0,
+      "renderTotalFrames": 7017,
+      "webSocketSessionIncomingMessages": 80,
+      "webSocketSessionOutgoingMessages": 80
+    },
+    "publicActiveAfterReturnStop": true,
+    "rejoinGuest20": true
+  },
+  "scopeNote": "Historical Guest Return validation evidence. Separate six-channel results and unfinished WHEP work are retained on work/parked-unfinished-features."
+}

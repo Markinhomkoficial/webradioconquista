@@ -1,0 +1,86 @@
+# Build directories
+build/
+build-*/
+cmake-build-*/
+out/
+.claude/
+
+# Dependencies
+deps/
+libdatachannel/
+libdatachannel-install/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Compiled objects
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+_deps/
+
+# CPack
+_CPack_Packages/
+*.deb
+*.rpm
+*.tar.gz
+*.zip
+
+# Test binaries
+vdoninja-tests
+vdoninja-tests.exe
+
+# Package files
+*.pkg
+*.dmg
+*.msi
+
+# Local development artifacts
+.secrets
+.secrets.*
+build-ldc/
+build-plugin/
+build-plugin-review*/
+build-release-tests/
+build-verify/
+build-tests/
+local-libdatachannel/
+local-libdatachannel-*/
+local-obs-sdk/
+node_modules/
+test-results/
+playwright-*.json
+playwright-*.png
+install/
+install-*/
+dist/
+artifacts/
+.flatpak-builder/
+obs-vdoninja-windows-x64-setup.exe
+_obs-portable/
+_obs-portable-*/
+_plugin-package/
+_tmp*
+_obs_screenshot*.png
+_obs_stderr.txt
+aqtinstall.log
+local-qt6*/
+obs-qt6-deps/

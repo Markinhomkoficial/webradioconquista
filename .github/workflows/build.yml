@@ -1,0 +1,1097 @@
+name: Build OBS VDO.Ninja Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  PLUGIN_NAME: obs-vdoninja
+  LIBDATACHANNEL_VERSION: v0.20.2
+  # OBS 32.2 moved from FFmpeg 7 to FFmpeg 8, changing the runtime DLL names
+  # imported by the plugin. Current Linux/macOS packages target the oldest
+  # 32.2 release; Windows additionally ships a labeled 32.0-32.1 legacy build.
+  # linux.yml also builds for Ubuntu 26.04 / OBS 32.2-33.0 (different FFmpeg sonames).
+  OBS_VERSION: 32.2.0
+  OBS_SOURCE_REF: 32.2.0
+  OBS_SOURCE_TAG: 32.2.0
+
+jobs:
+  validate-release-metadata:
+    name: Validate Release Metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate metadata alignment
+        shell: pwsh
+        run: |
+          $pwshArgs = @(
+            "-NoLogo",
+            "-NoProfile",
+            "-ExecutionPolicy", "Bypass",
+            "-File", "scripts/release.ps1",
+            "-Action", "verify-metadata"
+          )
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $pwshArgs += @("-Version", "${{ github.ref_name }}")
+          }
+          & pwsh @pwshArgs
+
+      - name: Validate macOS release credentials
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          missing=0
+          for name in \
+            MACOS_CERTIFICATE_P12 \
+            MACOS_CERTIFICATE_PASSWORD \
+            MACOS_NOTARY_APPLE_ID \
+            MACOS_NOTARY_TEAM_ID \
+            MACOS_NOTARY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required GitHub Actions secret is missing: $name"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "macOS signing and notarization credentials are configured."
+
+  build-linux:
+    name: Linux
+    needs: validate-release-metadata
+    uses: ./.github/workflows/linux.yml
+
+  build-flatpak:
+    name: OBS Flatpak (current Flathub runtime)
+    needs: validate-release-metadata
+    uses: ./.github/workflows/flatpak.yml
+
+  build-macos:
+    name: macOS
+    # OBS 32.2 requires the macOS 26.5 SDK / Xcode 26.5.
+    runs-on: macos-26
+    needs: validate-release-metadata
+    strategy:
+      matrix:
+        arch: [arm64]
+        # x86_64 disabled: AGL framework removed in macOS 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install Dependencies
+        run: |
+          brew install cmake ninja openssl@3
+
+      - name: Configure macOS Signing
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "${MACOS_CERTIFICATE_P12:-}" ]; then
+            echo "::error::MACOS_CERTIFICATE_P12 is required for signed macOS packages."
+            exit 1
+          fi
+
+          if [ -z "${MACOS_CERTIFICATE_PASSWORD:-}" ]; then
+            echo "::error::MACOS_CERTIFICATE_PASSWORD is required when MACOS_CERTIFICATE_P12 is set."
+            exit 1
+          fi
+
+          keychain_password="$(openssl rand -base64 32)"
+          keychain_path="$RUNNER_TEMP/obs-vdoninja-signing.keychain-db"
+          certificate_path="$RUNNER_TEMP/macos-signing.p12"
+
+          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$certificate_path"
+          security create-keychain -p "$keychain_password" "$keychain_path"
+          security set-keychain-settings -lut 21600 "$keychain_path"
+          security unlock-keychain -p "$keychain_password" "$keychain_path"
+          security import "$certificate_path" \
+            -k "$keychain_path" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign \
+            -T /usr/bin/pkgbuild \
+            -T /usr/bin/productbuild
+          security list-keychains -d user -s "$keychain_path" $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s "$keychain_path"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain_path"
+
+          security find-identity -v -p basic "$keychain_path"
+          echo "OBS_VDONINJA_SIGNING_ENABLED=1" >> "$GITHUB_ENV"
+
+      - name: Build OBS SDK
+        run: |
+          git clone --depth 1 --branch ${{ env.OBS_SOURCE_REF }} --recurse-submodules https://github.com/obsproject/obs-studio.git obs-studio
+          cd obs-studio
+          git checkout "refs/tags/${{ env.OBS_SOURCE_TAG }}" || git checkout ${{ env.OBS_SOURCE_TAG }}
+          python3 - <<'PY'
+          from pathlib import Path
+
+          shader_path = Path("libobs-metal/OBSShader.swift")
+          content = shader_path.read_text(encoding="utf-8")
+          needle = "                gsFunction: function,\n            )"
+          replacement = "                gsFunction: function\n            )"
+
+          if needle in content:
+              shader_path.write_text(content.replace(needle, replacement, 1), encoding="utf-8")
+              print("Applied OBSShader.swift trailing-comma hotfix for Xcode 16.2")
+          else:
+              print("OBSShader.swift hotfix not required for this OBS ref")
+          PY
+          export DEVELOPER_DIR=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)/Contents/Developer
+          # Xcode 26 compilation caching requires a persistent CAS directory.
+          # Without it, parallel OBS builds can receive cache root IDs that no
+          # longer exist and fail with "CAS filesystem cannot be initialized".
+          export XCODE_CAS_PATH="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
+          mkdir -p "$XCODE_CAS_PATH"
+          # OBS's macos-ci preset downloads its own Qt from obs-deps.
+          # Do NOT pass Homebrew Qt here — it would override the deps Qt
+          # and cause version mismatches with the plugin build.
+          qt_deps="$(find .deps -maxdepth 1 -type d -name '*qt6*' | head -1)"
+          qt_prefix=""
+          if [ -n "$qt_deps" ]; then
+            qt_prefix="-DCMAKE_PREFIX_PATH=$(pwd)/$qt_deps"
+          fi
+          cmake --preset macos-ci -B build_macos \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            ${qt_prefix} \
+            -DENABLE_BROWSER=OFF \
+            -DENABLE_SCRIPTING=OFF \
+            -DOBS_VERSION_OVERRIDE=${{ env.OBS_VERSION }}
+          cmake --build build_macos --config RelWithDebInfo
+          cmake --install build_macos --prefix ${{ github.workspace }}/obs-sdk --config RelWithDebInfo
+          # OBS app frameworks may omit Qt headers; provide them from the
+          # OBS deps Qt (same version used to build OBS).
+          qt_deps="$(find .deps -maxdepth 1 -type d -name '*qt6*' | head -1)"
+          obs_framework_root="${{ github.workspace }}/obs-sdk/OBS.app/Contents/Frameworks"
+          if [ -n "$qt_deps" ]; then
+            qt_framework_root="$qt_deps/lib"
+            for fw in QtCore QtGui QtWidgets QtNetwork QtSvg QtXml; do
+              src_headers="$qt_framework_root/${fw}.framework/Headers"
+              dst_framework="$obs_framework_root/${fw}.framework"
+              if [ -d "$dst_framework" ] && [ -d "$src_headers" ] && [ ! -e "$dst_framework/Headers" ]; then
+                ln -s "$src_headers" "$dst_framework/Headers" 2>/dev/null || cp -R "$src_headers" "$dst_framework/"
+              fi
+            done
+          fi
+          echo "=== OBS SDK install tree ==="
+          find ${{ github.workspace }}/obs-sdk -type f | head -100
+          # Create versioned symlinks for macOS
+          if [ -f "${{ github.workspace }}/obs-sdk/lib/libobs.0.dylib" ]; then
+            ln -sf libobs.0.dylib ${{ github.workspace }}/obs-sdk/lib/libobs.dylib
+          fi
+          if [ -f "${{ github.workspace }}/obs-sdk/lib/libobs-frontend-api.1.dylib" ]; then
+            ln -sf libobs-frontend-api.1.dylib ${{ github.workspace }}/obs-sdk/lib/libobs-frontend-api.dylib
+          fi
+          # Copy headers that aren't installed by default
+          # OBS headers expect: include/obs.h, include/util/c99defs.h (not include/obs/...)
+          mkdir -p ${{ github.workspace }}/obs-sdk/include
+          mkdir -p ${{ github.workspace }}/obs-sdk/include/util
+          mkdir -p ${{ github.workspace }}/obs-sdk/include/graphics
+          mkdir -p ${{ github.workspace }}/obs-sdk/include/media-io
+          mkdir -p ${{ github.workspace }}/obs-sdk/include/callback
+          mkdir -p ${{ github.workspace }}/obs-sdk/include/obs-frontend-api
+          cp libobs/*.h ${{ github.workspace }}/obs-sdk/include/ 2>/dev/null || true
+          cp -r libobs/util/* ${{ github.workspace }}/obs-sdk/include/util/ 2>/dev/null || true
+          cp -r libobs/graphics/* ${{ github.workspace }}/obs-sdk/include/graphics/ 2>/dev/null || true
+          cp -r libobs/media-io/* ${{ github.workspace }}/obs-sdk/include/media-io/ 2>/dev/null || true
+          cp -r libobs/callback/* ${{ github.workspace }}/obs-sdk/include/callback/ 2>/dev/null || true
+          # sse-intrin.h includes simde/x86/*.h; copy bundled obs-deps headers into SDK include tree.
+          simde_dir="$(find .deps -type d -path '*/include/simde' | head -1)"
+          if [ -n "$simde_dir" ] && [ -d "$simde_dir" ]; then
+            cp -r "$simde_dir" ${{ github.workspace }}/obs-sdk/include/
+          fi
+          # Copy obs-frontend-api header (OBS 31+: now in frontend/api/)
+          cp frontend/api/obs-frontend-api.h ${{ github.workspace }}/obs-sdk/include/obs-frontend-api/ 2>/dev/null || \
+            cp UI/obs-frontend-api/obs-frontend-api.h ${{ github.workspace }}/obs-sdk/include/obs-frontend-api/ 2>/dev/null || true
+          # Copy generated obsconfig.h from build directory (required by obs-config.h)
+          cp build_macos/config/obsconfig.h ${{ github.workspace }}/obs-sdk/include/ 2>/dev/null || \
+            cp build_macos/obsconfig.h ${{ github.workspace }}/obs-sdk/include/ 2>/dev/null || true
+          # Verify libs and headers exist
+          echo "=== Checking OBS libraries ==="
+          ls -la ${{ github.workspace }}/obs-sdk/lib/ 2>/dev/null | head -20 || echo "No lib dir"
+          ls -la ${{ github.workspace }}/obs-sdk/lib/cmake/ 2>/dev/null | head -20 || echo "No cmake dir"
+          echo "=== Checking Frameworks ==="
+          ls -la ${{ github.workspace }}/obs-sdk/OBS.app/Contents/Frameworks/ 2>/dev/null | head -30 || echo "No Frameworks dir"
+          ls -la ${{ github.workspace }}/obs-sdk/OBS.app/Contents/Frameworks/QtWidgets.framework/Headers/QtWidgets/qtwidgetsglobal.h 2>/dev/null || echo "QtWidgets headers not available"
+          echo "=== Checking headers ==="
+          ls -la ${{ github.workspace }}/obs-sdk/include/ 2>/dev/null | head -20 || echo "No include dir"
+          ls -la ${{ github.workspace }}/obs-sdk/include/util/ 2>/dev/null | head -10 || echo "No util include dir"
+          ls -la ${{ github.workspace }}/obs-sdk/include/simde/x86/ 2>/dev/null | head -10 || echo "No simde headers copied"
+          ls -la ${{ github.workspace }}/obs-sdk/include/obs-frontend-api/ 2>/dev/null || echo "No frontend-api include dir"
+
+      - name: Build OpenSSL for the OBS macOS baseline
+        run: |
+          # Homebrew bottles on macos-26 require macOS 26 even when the plugin
+          # has a lower deployment target. Fetch the checksum-verified source.
+          brew fetch --build-from-source openssl@3
+          mkdir openssl-src
+          tar -xf "$(brew --cache --build-from-source openssl@3)" -C openssl-src --strip-components=1
+          cd openssl-src
+          perl Configure darwin64-${{ matrix.arch }}-cc shared no-tests \
+            -mmacosx-version-min=13.0 \
+            --prefix="${{ github.workspace }}/openssl-install" --libdir=lib
+          make -j"$(sysctl -n hw.logicalcpu)"
+          make install_sw
+
+      - name: Build libdatachannel
+        run: |
+          git clone --depth 1 --branch ${{ env.LIBDATACHANNEL_VERSION }} https://github.com/paullouisageneau/libdatachannel.git libdatachannel-src
+          git -C "${{ github.workspace }}/libdatachannel-src" submodule update --init --recursive --depth 1
+          python3 scripts/patch-libdatachannel-relay.py libdatachannel-src
+          cmake -S "${{ github.workspace }}/libdatachannel-src" -B "${{ github.workspace }}/libdatachannel-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/libdatachannel-install \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DNO_EXAMPLES=ON \
+            -DNO_TESTS=ON \
+            -DUSE_GNUTLS=OFF \
+            -DUSE_NICE=OFF \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DOPENSSL_ROOT_DIR="${{ github.workspace }}/openssl-install"
+          cmake --build "${{ github.workspace }}/libdatachannel-build"
+          cmake --install "${{ github.workspace }}/libdatachannel-build"
+
+      - name: Configure Plugin
+        run: |
+          obs_deps_dir="${{ github.workspace }}/obs-studio/.deps"
+          obs_sdk_frameworks="${{ github.workspace }}/obs-sdk/OBS.app/Contents/Frameworks"
+          ffmpeg_deps_root="$(find "$obs_deps_dir" -maxdepth 1 -type d -name 'obs-deps-*' ! -name '*qt6*' | head -1)"
+          if [ -z "$ffmpeg_deps_root" ]; then
+            echo "Failed to locate FFmpeg dependency prefix under obs-studio/.deps"
+            exit 1
+          fi
+          ffmpeg_include_dir="${ffmpeg_deps_root}/include"
+          if [ -f "${obs_sdk_frameworks}/libavcodec.dylib" ]; then
+            ffmpeg_lib_dir="${obs_sdk_frameworks}"
+          else
+            ffmpeg_lib_dir="${ffmpeg_deps_root}/lib"
+          fi
+          # Use Qt from OBS's own deps (same version OBS was built with).
+          qt_deps_root="$(find "$obs_deps_dir" -maxdepth 1 -type d -name '*qt6*' | head -1)"
+          if [ -z "$qt_deps_root" ]; then
+            echo "ERROR: OBS Qt6 deps not found"
+            exit 1
+          fi
+          echo "Using OBS Qt deps: $qt_deps_root"
+          # Create include-style symlinks so <QtWidgets/foo.h> resolves
+          # when CMake uses -isystem instead of -iframework.
+          mkdir -p /tmp/qt-includes
+          for fw in QtWidgets QtCore QtGui; do
+            ln -sf "${qt_deps_root}/lib/${fw}.framework/Versions/A/Headers" "/tmp/qt-includes/${fw}"
+          done
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/libdatachannel-install;${{ github.workspace }}/obs-sdk;${ffmpeg_deps_root};${qt_deps_root};${{ github.workspace }}/openssl-install" \
+            -DOPENSSL_ROOT_DIR="${{ github.workspace }}/openssl-install" \
+            -DCMAKE_FRAMEWORK_PATH="${obs_sdk_frameworks};${qt_deps_root}/lib" \
+            -DCMAKE_LIBRARY_PATH="${ffmpeg_lib_dir}" \
+            -DCMAKE_INCLUDE_PATH="${ffmpeg_include_dir}" \
+            -DCMAKE_CXX_FLAGS="-I/tmp/qt-includes" \
+            -DFFMPEG_INCLUDE_DIR="${ffmpeg_include_dir}" \
+            -DFFMPEG_AVCODEC_LIBRARY="${ffmpeg_lib_dir}/libavcodec.dylib" \
+            -DFFMPEG_AVUTIL_LIBRARY="${ffmpeg_lib_dir}/libavutil.dylib" \
+            -DFFMPEG_SWSCALE_LIBRARY="${ffmpeg_lib_dir}/libswscale.dylib" \
+            -DFFMPEG_SWRESAMPLE_LIBRARY="${ffmpeg_lib_dir}/libswresample.dylib" \
+            -DOBS_SDK_PATH="${{ github.workspace }}/obs-sdk" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build Plugin
+        run: cmake --build build
+
+      - name: Package
+        env:
+          MACOS_APP_SIGN_IDENTITY: ${{ secrets.MACOS_APP_SIGN_IDENTITY }}
+          MACOS_INSTALLER_SIGN_IDENTITY: ${{ secrets.MACOS_INSTALLER_SIGN_IDENTITY }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+        run: |
+          cmake --install build --prefix install
+          PLUGIN_SO="install/lib/obs-plugins/obs-vdoninja.so"
+          PLUGIN_DIR="install/lib/obs-plugins"
+
+          if [ -f "$PLUGIN_SO" ]; then
+            # --- Fix dylib load paths before packaging ---
+            # Rewrite absolute Homebrew Qt framework paths to @rpath.
+            # OBS ships Qt in its Frameworks/ directory and sets
+            # @rpath = @executable_path/../Frameworks.
+            otool -L "$PLUGIN_SO" | awk '{print $1}' | while read -r dep; do
+              case "$dep" in
+                @rpath/Qt*.framework/*) continue ;;  # already correct
+                */Qt*.framework/*)
+                  # Extract e.g. "QtWidgets.framework/Versions/A/QtWidgets"
+                  fw_rel="$(echo "$dep" | sed 's|.*/\(Qt[^/]*\.framework/.*\)|\1|')"
+                  [ -n "$fw_rel" ] && \
+                    install_name_tool -change "$dep" "@rpath/$fw_rel" "$PLUGIN_SO" || true
+                  ;;
+              esac
+            done
+
+            # Bundle non-system dylibs (OpenSSL, libdatachannel) next to the
+            # plugin binary so the install script can copy them into the
+            # .plugin bundle.  Rewrite their load paths to @loader_path.
+            otool -L "$PLUGIN_SO" | awk '{print $1}' | while read -r dep; do
+              case "$dep" in /usr/lib/*|/System/*) continue ;; esac
+              case "$dep" in
+                @rpath/libdatachannel*)
+                  # Find and bundle libdatachannel from the build prefix
+                  libname="$(basename "$dep")"
+                  for search in "${{ github.workspace }}/libdatachannel-install/lib" "${{ github.workspace }}/obs-studio/.deps"/obs-deps-*/lib; do
+                    if [ -f "$search/$libname" ]; then
+                      cp -a "$search/$libname" "$PLUGIN_DIR/"
+                      install_name_tool -change "$dep" "@loader_path/$libname" "$PLUGIN_SO" || true
+                      break
+                    fi
+                  done
+                  ;;
+                @*) continue ;;  # other @rpath deps (Qt, OBS, ffmpeg) provided by OBS
+                *)
+                  # Absolute path — bundle if the file exists
+                  if [ -f "$dep" ]; then
+                    libname="$(basename "$dep")"
+                    cp -a "$dep" "$PLUGIN_DIR/$libname"
+                    install_name_tool -change "$dep" "@loader_path/$libname" "$PLUGIN_SO" || true
+                  fi
+                  ;;
+              esac
+            done
+
+            # Fix internal cross-references within bundled dylibs
+            # (e.g. libssl references libcrypto via a Cellar absolute path)
+            for dylib in "$PLUGIN_DIR"/*.dylib; do
+              [ -f "$dylib" ] || continue
+              libbase="$(basename "$dylib")"
+              install_name_tool -id "@loader_path/$libbase" "$dylib" || true
+              otool -L "$dylib" | awk '{print $1}' | while read -r dep; do
+                case "$dep" in @*|/usr/lib/*|/System/*) continue ;; esac
+                sibling="$(basename "$dep")"
+                if [ -f "$PLUGIN_DIR/$sibling" ]; then
+                  install_name_tool -change "$dep" "@loader_path/$sibling" "$dylib" || true
+                fi
+              done
+            done
+
+            # Show final link state for CI logs
+            echo "=== Final dylib references ==="
+            otool -L "$PLUGIN_SO"
+            for dylib in "$PLUGIN_DIR"/*.dylib; do
+              [ -f "$dylib" ] && echo "--- $(basename "$dylib") ---" && otool -L "$dylib"
+            done
+
+            # Ad-hoc codesign the plugin binary and any bundled dylibs
+            for f in "$PLUGIN_DIR"/*.so "$PLUGIN_DIR"/*.dylib; do
+              [ -f "$f" ] && codesign --force --sign - "$f"
+            done
+          fi
+
+          cp LICENSE install/
+          cp INSTALL.md install/
+          cp QUICKSTART.md install/
+          cp README.md install/
+          cp THIRD_PARTY_LICENSES.md install/
+          cp RELEASE_COMPLIANCE.md install/
+          sed -nE 's/^project\(obs-vdoninja VERSION ([0-9.]+).*/\1/p' CMakeLists.txt | head -1 > install/VERSION
+          cp scripts/install-package-macos.sh install/install.sh
+          cp scripts/uninstall-package-macos.sh install/uninstall.sh
+          cp scripts/validate-macos-installer.sh install/validate-macos-installer.sh
+          chmod +x install/install.sh
+          chmod +x install/uninstall.sh
+          chmod +x install/validate-macos-installer.sh
+
+          sign_args=()
+          validate_args=()
+          if [ "${OBS_VDONINJA_SIGNING_ENABLED:-}" = "1" ]; then
+            app_identity="${MACOS_APP_SIGN_IDENTITY:-Developer ID Application: Steve Seguin (H3CKR5XB3J)}"
+            installer_identity="${MACOS_INSTALLER_SIGN_IDENTITY:-Developer ID Installer: Steve Seguin (H3CKR5XB3J)}"
+            sign_args+=(--app-sign "$app_identity" --sign "$installer_identity")
+
+            if [ -n "${MACOS_NOTARY_APPLE_ID:-}" ] && [ -n "${MACOS_NOTARY_TEAM_ID:-}" ] && [ -n "${MACOS_NOTARY_PASSWORD:-}" ]; then
+              export OBS_VDONINJA_APPLE_ID="$MACOS_NOTARY_APPLE_ID"
+              export OBS_VDONINJA_TEAM_ID="$MACOS_NOTARY_TEAM_ID"
+              export OBS_VDONINJA_APPLE_ID_PASSWORD="$MACOS_NOTARY_PASSWORD"
+              sign_args+=(--notarize)
+              validate_args+=(--require-notarized)
+            else
+              echo "::error::MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_TEAM_ID, and MACOS_NOTARY_PASSWORD are required for notarized macOS packages."
+              exit 1
+            fi
+          else
+            echo "::error::macOS packages must be signed and notarized."
+            exit 1
+          fi
+
+          scripts/build-installer-macos.sh \
+            --package-root install \
+            --output-dir . \
+            --arch ${{ matrix.arch }} \
+            --dylib-search-dir "${{ github.workspace }}/libdatachannel-install/lib" \
+            "${sign_args[@]}"
+          scripts/validate-macos-installer.sh \
+            --pkg ${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}.pkg \
+            "${validate_args[@]}"
+          cd install
+          zip -r ../${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}.zip .
+
+      - name: Check user access after fresh installs and upgrades
+        run: |
+          expanded="$RUNNER_TEMP/vdoninja-install-test"
+          pkgutil --expand-full obs-vdoninja-macos-arm64.pkg "$expanded"
+          bash tests/test-macos-user-install.sh "$expanded/Scripts/postinstall" \
+            "$expanded/Payload/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin"
+
+      - name: Check packaged module against official OBS 32.2 and 33 runtimes
+        timeout-minutes: 15
+        run: |
+          # Use official app dependencies, never the SDK/Homebrew libraries.
+          for version in 32.2.0 33.0.0 33.0.1 33.0.2 33.0.3; do
+            runtime="$RUNNER_TEMP/obs-$version"
+            mkdir -p "$runtime/mount" "$runtime/extracted"
+            curl --fail --location --retry 3 \
+              "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-macOS-Apple.dmg" \
+              --output "$runtime/obs.dmg"
+            hdiutil attach "$runtime/obs.dmg" -nobrowse -readonly -mountpoint "$runtime/mount"
+            cp -R "$runtime/mount/OBS.app" "$runtime/extracted/OBS.app"
+            hdiutil detach "$runtime/mount"
+            frameworks="$runtime/extracted/OBS.app/Contents/Frameworks"
+            DYLD_FRAMEWORK_PATH="$frameworks" DYLD_LIBRARY_PATH="$frameworks" \
+              python3 scripts/validate-obs-module.py \
+              install/lib/obs-plugins/obs-vdoninja.so install/share/obs/obs-plugins/obs-vdoninja \
+              --obs-library "$frameworks/libobs.framework/libobs" \
+              --runtime-version "$version" --build-version "${{ env.OBS_VERSION }}"
+            rm -rf "$runtime"
+          done
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}
+          path: |
+            ${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}.zip
+            ${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}.pkg
+
+  # build-macos-universal disabled: x86_64 build not available due to AGL framework removal
+  # build-macos-universal:
+  #   name: macOS Universal
+  #   needs: build-macos
+  #   ...
+
+  build-windows:
+    name: Windows (${{ matrix.label }})
+    runs-on: windows-2022
+    needs: validate-release-metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: OBS 32.2.x
+            obs_version: 32.2.0
+            obs_source_ref: 32.2.0
+            obs_source_tag: 32.2.0
+            asset_suffix: ''
+            ffmpeg_imports: avcodec-62.dll,avutil-60.dll,swscale-9.dll,swresample-6.dll
+          - label: OBS 32.0-32.1 legacy
+            obs_version: 32.0.4
+            obs_source_ref: 32.0.4
+            obs_source_tag: 32.0.4
+            asset_suffix: -obs32.0-32.1
+            ffmpeg_imports: avcodec-61.dll,avutil-59.dll,swscale-8.dll,swresample-5.dll
+    env:
+      WIN_SIGN_CERT_B64: ${{ secrets.WIN_SIGN_CERT_B64 }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Dependencies
+        run: |
+          choco install powershell-core --version=7.5.4 --allow-downgrade -y --no-progress
+          choco install cmake ninja 7zip git innosetup -y --no-progress
+          vcpkg install openssl:x64-windows-static-md pthreads:x64-windows-static-md
+
+      - name: Build OBS SDK
+        run: |
+          git clone --depth 1 --branch ${{ matrix.obs_source_ref }} --recurse-submodules https://github.com/obsproject/obs-studio.git obs-studio
+          cd obs-studio
+          git checkout "refs/tags/${{ matrix.obs_source_tag }}"; if ($LASTEXITCODE -ne 0) { git checkout ${{ matrix.obs_source_tag }} }
+          # OBS 32.2's preset defaults to Visual Studio 2026. GitHub's
+          # windows-2022 runner provides VS 2022, which is sufficient for the
+          # SDK and avoids tying plugin releases to an unavailable generator.
+          cmake --preset windows-ci-x64 -G "Visual Studio 17 2022" -A x64 -B build_x64 `
+            "-DENABLE_BROWSER=OFF" `
+            "-DENABLE_SCRIPTING=OFF" `
+            "-DOBS_VERSION_OVERRIDE=${{ matrix.obs_version }}"
+          # Only the SDK libraries are needed by this plugin. Building every
+          # OBS module pulls in prebuilt components compiled with VS 2026
+          # (notably AJA) and fails to link on the VS 2022 GitHub runner even
+          # though libobs and obs-frontend-api themselves are compatible.
+          cmake --build build_x64 --config RelWithDebInfo --target libobs obs-frontend-api --parallel
+          $obsSdkPrefix = "${{ github.workspace }}\obs-sdk"
+          $installOutput = cmake --install build_x64 --prefix $obsSdkPrefix --config RelWithDebInfo 2>&1
+          $installExit = $LASTEXITCODE
+          $installOutput | ForEach-Object { Write-Host $_ }
+          $frontendLibExists = (
+            (Test-Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib") -or
+            (Test-Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib")
+          )
+          if ($installExit -ne 0) {
+            if (-not (Test-Path "build_x64\libobs\RelWithDebInfo\obs.lib") -or -not $frontendLibExists) {
+              throw "OBS SDK install failed before required OBS import libraries were available."
+            }
+            Write-Warning "OBS SDK install returned $installExit after required import libraries were built; continuing with manual SDK staging."
+          }
+          # The tolerated failure above leaves $LASTEXITCODE non-zero. Everything
+          # that follows in this step is pure cmdlets, which never reset it, and
+          # GitHub appends "exit $LASTEXITCODE" to pwsh steps -- so an install
+          # hiccup we deliberately continued past would still fail the whole
+          # Windows release build. Clear it now that it has been handled.
+          # (Upstream OBS intermittently trips this: win-capture's graphics-hook
+          # copies x86 artifacts that the x64-only build never produces, and
+          # libobs-opengl.dll hits a "cannot find ... File exists" install race.
+          # Neither affects obs.lib/obs-frontend-api.lib, which we verify above.)
+          $global:LASTEXITCODE = 0
+          # Copy headers that aren't installed by default
+          # OBS headers expect: include/obs.h, include/util/c99defs.h (not include/obs/...)
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\util"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\graphics"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\media-io"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\callback"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          # Copy only if cmake install didn't provide headers
+          if (-not (Test-Path "${{ github.workspace }}\obs-sdk\include\obs.h")) {
+            Copy-Item -Path "libobs\*.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          }
+          # Copy util headers but use -ErrorAction SilentlyContinue to not overwrite
+          Copy-Item -Path "libobs\util\*" -Destination "${{ github.workspace }}\obs-sdk\include\util" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\graphics\*" -Destination "${{ github.workspace }}\obs-sdk\include\graphics" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\media-io\*" -Destination "${{ github.workspace }}\obs-sdk\include\media-io" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\callback\*" -Destination "${{ github.workspace }}\obs-sdk\include\callback" -Recurse -ErrorAction SilentlyContinue
+          # Copy obs-frontend-api header (OBS 31+: now in frontend\api\)
+          if (Test-Path "frontend\api\obs-frontend-api.h") {
+            Copy-Item -Path "frontend\api\obs-frontend-api.h" -Destination "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          } elseif (Test-Path "UI\obs-frontend-api\obs-frontend-api.h") {
+            Copy-Item -Path "UI\obs-frontend-api\obs-frontend-api.h" -Destination "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          }
+          # Copy generated obsconfig.h from build directory (required by obs-config.h)
+          if (Test-Path "build_x64\config\obsconfig.h") {
+            Copy-Item -Path "build_x64\config\obsconfig.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          } elseif (Test-Path "build_x64\obsconfig.h") {
+            Copy-Item -Path "build_x64\obsconfig.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          }
+          # Verify threading-windows.h exists (required for Windows builds)
+          Write-Host "=== Checking threading headers ==="
+          Get-ChildItem "${{ github.workspace }}\obs-sdk\include\util\threading*" -ErrorAction SilentlyContinue
+          # Copy import libraries
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\lib"
+          Copy-Item -Path "build_x64\libobs\RelWithDebInfo\obs.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          # OBS 31+: obs-frontend-api.lib moved to frontend\api\
+          if (Test-Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib") {
+            Copy-Item -Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          } elseif (Test-Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib") {
+            Copy-Item -Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          }
+          Write-Host "=== OBS SDK install tree ==="
+          Get-ChildItem -Path "${{ github.workspace }}\obs-sdk" -Recurse | Select-Object -First 100
+
+      - name: Locate Qt CMake package
+        shell: pwsh
+        run: |
+          $searchRoot = "${{ github.workspace }}\obs-studio"
+          $qt6 = Get-ChildItem -Path $searchRoot -Recurse -Filter Qt6Config.cmake -ErrorAction SilentlyContinue | Select-Object -First 1
+          $qt5 = if (-not $qt6) { Get-ChildItem -Path $searchRoot -Recurse -Filter Qt5Config.cmake -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
+
+          if ($qt6) {
+            $qtDir = $qt6.Directory.FullName.Replace('\', '/')
+            "QT_PACKAGE_NAME=Qt6" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "QT_PACKAGE_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "Using Qt6 package dir: $qtDir"
+          } elseif ($qt5) {
+            $qtDir = $qt5.Directory.FullName.Replace('\', '/')
+            "QT_PACKAGE_NAME=Qt5" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "QT_PACKAGE_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "Using Qt5 package dir: $qtDir"
+          } else {
+            throw "Could not locate Qt6Config.cmake or Qt5Config.cmake under $searchRoot"
+          }
+
+      - name: Build libdatachannel
+        run: |
+          git clone --depth 1 --branch ${{ env.LIBDATACHANNEL_VERSION }} https://github.com/paullouisageneau/libdatachannel.git libdatachannel-src
+          git -C "${{ github.workspace }}\\libdatachannel-src" submodule update --init --recursive --depth 1
+          python scripts/patch-libdatachannel-relay.py libdatachannel-src
+          if ($LASTEXITCODE -ne 0) { throw "Relay dependency patch failed" }
+          cmake -S "${{ github.workspace }}\\libdatachannel-src" -B "${{ github.workspace }}\\libdatachannel-build" -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DNO_EXAMPLES=ON `
+            -DNO_TESTS=ON `
+            -DUSE_GNUTLS=OFF `
+            -DUSE_NICE=OFF `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          cmake --build "${{ github.workspace }}\\libdatachannel-build" --target datachannel-static
+
+          function Find-FirstLib([string[]]$patterns) {
+            foreach ($pattern in $patterns) {
+              $match = Get-ChildItem -Path "${{ github.workspace }}\\libdatachannel-build" -Recurse -File -Filter $pattern | Select-Object -First 1
+              if ($match) {
+                return $match.FullName.Replace('\', '/')
+              }
+            }
+            return $null
+          }
+
+          $datachannelStatic = Find-FirstLib @("datachannel-static.lib")
+          if (-not $datachannelStatic) {
+            throw "Could not locate datachannel-static.lib in libdatachannel build output."
+          }
+
+          $linkLibs = New-Object System.Collections.Generic.List[string]
+          foreach ($lib in @(
+            (Find-FirstLib @("usrsctp.lib")),
+            (Find-FirstLib @("srtp2.lib")),
+            (Find-FirstLib @("juice-static.lib", "juice.lib")),
+            (Find-FirstLib @("ixwebsocket.lib"))
+          )) {
+            if ($lib) {
+              $linkLibs.Add($lib)
+            }
+          }
+
+          $opensslLibDir = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static-md\lib"
+          foreach ($opensslLib in @("libssl.lib", "libcrypto.lib")) {
+            $opensslPath = Join-Path $opensslLibDir $opensslLib
+            if (Test-Path $opensslPath) {
+              $linkLibs.Add($opensslPath.Replace('\', '/'))
+            }
+          }
+
+          foreach ($sysLib in @("ws2_32", "crypt32", "bcrypt", "iphlpapi", "secur32", "advapi32", "user32", "shell32")) {
+            $linkLibs.Add($sysLib)
+          }
+
+          $includeDir = (Resolve-Path "${{ github.workspace }}\libdatachannel-src\include").Path.Replace('\', '/')
+          $configDir = "${{ github.workspace }}\local-libdatachannel"
+          New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+          $configPath = Join-Path $configDir "LibDataChannelConfig.cmake"
+          $linkLibsJoined = ($linkLibs -join ";")
+
+          @"
+          set(LibDataChannel_FOUND TRUE)
+
+          if(NOT TARGET LibDataChannel::LibDataChannel)
+            add_library(LibDataChannel::LibDataChannel STATIC IMPORTED)
+
+            set_target_properties(LibDataChannel::LibDataChannel PROPERTIES
+              IMPORTED_LOCATION "$datachannelStatic"
+              IMPORTED_LOCATION_RELEASE "$datachannelStatic"
+              IMPORTED_LOCATION_RELWITHDEBINFO "$datachannelStatic"
+              IMPORTED_LOCATION_DEBUG "$datachannelStatic"
+              INTERFACE_INCLUDE_DIRECTORIES "$includeDir"
+              INTERFACE_COMPILE_DEFINITIONS "RTC_STATIC;RTC_ENABLE_WEBSOCKET=1;RTC_ENABLE_MEDIA=1"
+              INTERFACE_LINK_LIBRARIES "$linkLibsJoined"
+            )
+          endif()
+          "@ | Set-Content $configPath
+
+          Write-Host "Generated static LibDataChannel config at: $configPath"
+          Get-Content $configPath
+
+      - name: Configure Plugin
+        run: |
+          function Find-FirstMatch {
+            param(
+              [string]$Directory,
+              [string[]]$Patterns
+            )
+
+            foreach ($pattern in $Patterns) {
+              $match = Get-ChildItem -Path $Directory -Filter $pattern -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($match) {
+                return $match.FullName
+              }
+            }
+
+            return $null
+          }
+
+          $qtArg = ""
+          if ($env:QT_PACKAGE_NAME -eq "Qt6" -and $env:QT_PACKAGE_DIR) {
+            $qtArg = "-DQt6_DIR=$env:QT_PACKAGE_DIR"
+          } elseif ($env:QT_PACKAGE_NAME -eq "Qt5" -and $env:QT_PACKAGE_DIR) {
+            $qtArg = "-DQt5_DIR=$env:QT_PACKAGE_DIR"
+          }
+          if (-not $qtArg) {
+            throw "QT_PACKAGE_NAME/QT_PACKAGE_DIR was not set by Locate Qt CMake package step."
+          }
+
+          $ffmpegDepsRoot = Get-ChildItem -Path "${{ github.workspace }}\obs-studio\.deps" -Directory -Filter "obs-deps-*" |
+            Where-Object { $_.Name -notmatch "qt6" } |
+            Select-Object -First 1
+          if (-not $ffmpegDepsRoot) {
+            throw "Could not locate non-Qt OBS dependency prefix for FFmpeg."
+          }
+
+          $ffmpegIncludeDir = Join-Path $ffmpegDepsRoot.FullName "include"
+          $ffmpegLibDir = Join-Path $ffmpegDepsRoot.FullName "lib"
+          $plogIncludeDir = (Resolve-Path "${{ github.workspace }}\libdatachannel-src\deps\plog\include").Path
+          $ffmpegAvcodec = Find-FirstMatch $ffmpegLibDir @("avcodec*.lib", "libavcodec*.lib")
+          $ffmpegAvutil = Find-FirstMatch $ffmpegLibDir @("avutil*.lib", "libavutil*.lib")
+          $ffmpegSwscale = Find-FirstMatch $ffmpegLibDir @("swscale*.lib", "libswscale*.lib")
+          $ffmpegSwresample = Find-FirstMatch $ffmpegLibDir @("swresample*.lib", "libswresample*.lib")
+
+          if (-not $ffmpegAvcodec -or -not $ffmpegAvutil -or -not $ffmpegSwscale -or -not $ffmpegSwresample) {
+            throw "Could not resolve FFmpeg import libraries from $ffmpegLibDir"
+          }
+
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}\local-libdatachannel;${{ github.workspace }}\obs-sdk;$($ffmpegDepsRoot.FullName)" `
+            -DCMAKE_LIBRARY_PATH="$ffmpegLibDir" `
+            -DCMAKE_INCLUDE_PATH="$ffmpegIncludeDir" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md `
+            -DLibDataChannel_DIR="${{ github.workspace }}\local-libdatachannel" `
+            -DOBS_SDK_PATH="${{ github.workspace }}\obs-sdk" `
+            -DFFMPEG_INCLUDE_DIR="$ffmpegIncludeDir" `
+            -DFFMPEG_AVCODEC_LIBRARY="$ffmpegAvcodec" `
+            -DFFMPEG_AVUTIL_LIBRARY="$ffmpegAvutil" `
+            -DFFMPEG_SWSCALE_LIBRARY="$ffmpegSwscale" `
+            -DFFMPEG_SWRESAMPLE_LIBRARY="$ffmpegSwresample" `
+            -DBUILD_PLUGIN=ON `
+            -DBUILD_NATIVE_MEDIA_LINKED_GATE=ON `
+            -DBUILD_MODULE_LIFECYCLE_LINKED_GATE=ON `
+            -DLIBDATACHANNEL_PLOG_INCLUDE_DIR="$plogIncludeDir" `
+            $qtArg
+
+      - name: Verify local libdatachannel prefix
+        run: |
+          $cachePath = "build\CMakeCache.txt"
+          if (-not (Test-Path $cachePath)) {
+            throw "Missing CMake cache at $cachePath"
+          }
+
+          $line = Select-String -Path $cachePath -Pattern '^CMAKE_PREFIX_PATH:[^=]*=' | Select-Object -First 1
+          if (-not $line) {
+            throw "CMAKE_PREFIX_PATH was not resolved in CMake cache."
+          }
+
+          $resolvedPrefix = ($line.Line -split '=', 2)[1]
+          $normalizedPrefix = $resolvedPrefix.Replace('\', '/').ToLowerInvariant()
+          Write-Host "Resolved CMAKE_PREFIX_PATH: $resolvedPrefix"
+          if ($normalizedPrefix -notlike "*local-libdatachannel*") {
+            throw "Expected CMAKE_PREFIX_PATH to include local-libdatachannel, got: $resolvedPrefix"
+          }
+
+      - name: Build Plugin
+        run: cmake --build build
+
+      - name: Run release linked gates
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ffmpegDepsRoot = Get-ChildItem -Path "${{ github.workspace }}\obs-studio\.deps" -Directory -Filter "obs-deps-*" |
+            Where-Object { $_.Name -notmatch "qt6" } |
+            Select-Object -First 1
+          if (-not $ffmpegDepsRoot) {
+            throw "Could not locate non-Qt OBS dependency runtime prefix."
+          }
+          pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts\run-release-linked-gates.ps1 `
+            -BuildDirectory build `
+            -ObsRundir "${{ github.workspace }}\obs-studio\build_x64\rundir\RelWithDebInfo\bin\64bit" `
+            -LibobsRuntimeDirectory "${{ github.workspace }}\obs-studio\build_x64\libobs\RelWithDebInfo" `
+            -PthreadsRuntimeDirectory "${{ github.workspace }}\obs-studio\build_x64\deps\w32-pthreads\RelWithDebInfo" `
+            -ObsDepsBinDirectory "$($ffmpegDepsRoot.FullName)\bin" `
+            -ExpectedFfmpegImports "${{ matrix.ffmpeg_imports }}"
+
+      - name: Prepare Windows signing certificate
+        if: ${{ env.WIN_SIGN_CERT_B64 != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP "obs-vdoninja-signing.pfx"
+          [System.IO.File]::WriteAllBytes($certPath, [System.Convert]::FromBase64String($env:WIN_SIGN_CERT_B64))
+          if (-not (Test-Path $certPath)) {
+            throw "Failed to materialize signing certificate."
+          }
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $certPath,
+            $env:WIN_CSC_KEY_PASSWORD,
+            [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet
+          )
+          "WIN_SIGN_CERT_PATH=$certPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WIN_SIGN_CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Package
+        run: |
+          cmake --install build --prefix install
+          Copy-Item LICENSE install\
+          Copy-Item INSTALL.md install\
+          Copy-Item QUICKSTART.md install\
+          Copy-Item README.md install\
+          Copy-Item THIRD_PARTY_LICENSES.md install\
+          Copy-Item RELEASE_COMPLIANCE.md install\
+          $pluginDir = "install\obs-plugins\64bit"
+          New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
+
+          Copy-Item scripts\install-package-windows.cmd install\install.cmd
+          Copy-Item scripts\install-package-windows.ps1 install\install.ps1
+          Copy-Item scripts\configure-windows-firewall.ps1 install\configure-windows-firewall.ps1
+          Copy-Item scripts\uninstall-package-windows.cmd install\uninstall.cmd
+          Copy-Item scripts\uninstall-package-windows.ps1 install\uninstall.ps1
+
+          if ($env:WIN_SIGN_CERT_PATH -and (Test-Path $env:WIN_SIGN_CERT_PATH)) {
+            $pluginDll = Resolve-Path "install\obs-plugins\64bit\obs-vdoninja.dll"
+            & signtool sign /fd SHA256 /f $env:WIN_SIGN_CERT_PATH /p "$env:WIN_CSC_KEY_PASSWORD" /tr http://timestamp.digicert.com /td SHA256 /v $pluginDll
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool failed signing plugin DLL."
+            }
+          }
+
+          $packageBase = "${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}"
+          7z a "$packageBase.zip" .\install\*
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer-windows.ps1 `
+            -SourceDir "install" `
+            -OutputDir "." `
+            -OutputBaseFilename "$packageBase-setup"
+
+      - name: Sign Windows installer
+        if: ${{ env.WIN_SIGN_CERT_B64 != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
+        run: |
+          $installerPath = "${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}-setup.exe"
+          if (-not (Test-Path $installerPath)) {
+            throw "Installer not found: $installerPath"
+          }
+          & signtool sign /fd SHA256 /f $env:WIN_SIGN_CERT_PATH /p "$env:WIN_CSC_KEY_PASSWORD" /tr http://timestamp.digicert.com /td SHA256 /v $installerPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "signtool failed signing installer."
+          }
+          & signtool verify /pa /v $installerPath
+          if ($LASTEXITCODE -ne 0) {
+            $sig = Get-AuthenticodeSignature -FilePath $installerPath
+            if (-not $sig.SignerCertificate) {
+              throw "Installer signature verification failed and no signer certificate was found."
+            }
+
+            if ($env:WIN_SIGN_CERT_THUMBPRINT -and ($sig.SignerCertificate.Thumbprint -ne $env:WIN_SIGN_CERT_THUMBPRINT)) {
+              throw "Installer signer thumbprint mismatch. Expected $env:WIN_SIGN_CERT_THUMBPRINT, got $($sig.SignerCertificate.Thumbprint)."
+            }
+
+            $sigStatus = [string]$sig.Status
+            if ($sigStatus -eq "Valid") {
+              Write-Host "signtool verify failed with policy check, but Authenticode reports a valid signature from expected cert."
+              $global:LASTEXITCODE = 0
+            } elseif ($sigStatus -eq "NotTrusted" -or $sigStatus -eq "UnknownError") {
+              Write-Warning "Installer is signed by expected cert, but root trust is unavailable on this runner (self-signed/private CA)."
+              $global:LASTEXITCODE = 0
+            } else {
+              throw "signtool verify failed for installer. Authenticode status: $sigStatus ($($sig.StatusMessage))"
+            }
+          }
+
+      - name: Check packaged module against official OBS runtimes
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $versions = if ("${{ matrix.obs_version }}" -eq "32.2.0") {
+            @("32.2.0", "33.0.0", "33.0.1", "33.0.2", "33.0.3")
+          } else {
+            @("32.0.4", "32.1.2")
+          }
+          foreach ($version in $versions) {
+            $runtime = Join-Path $env:RUNNER_TEMP "obs-runtime-$version"
+            New-Item -ItemType Directory -Force $runtime | Out-Null
+            $archive = Join-Path $runtime "obs.zip"
+            Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile $archive
+            Expand-Archive $archive -DestinationPath $runtime
+            python scripts/validate-obs-module.py `
+              install/obs-plugins/64bit/obs-vdoninja.dll install/data/obs-plugins/obs-vdoninja `
+              --obs-library "$runtime/bin/64bit/obs.dll" `
+              --runtime-version $version --build-version "${{ matrix.obs_version }}"
+            if ($LASTEXITCODE -ne 0) { throw "OBS $version module compatibility check failed" }
+            if ((Resolve-Path -LiteralPath $runtime).Path -ne (Join-Path $env:RUNNER_TEMP "obs-runtime-$version")) {
+              throw "Unexpected runtime staging path"
+            }
+            Remove-Item -LiteralPath $runtime -Recurse -Force
+          }
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}
+          path: |
+            ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}.zip
+            ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}-setup.exe
+
+  release:
+    name: Create Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, build-flatpak, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Render release notes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          & pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1 `
+            -Action notes `
+            -Version "${{ github.ref_name }}" `
+            -OutputPath "artifacts/release-notes.md"
+
+      - name: Generate Checksums
+        run: |
+          cd artifacts
+          find . -type f \( -name "*.zip" -o -name "*.tar.gz" -o -name "*.exe" -o -name "*.pkg" -o -name "*.flatpak" \) -exec mv {} . \;
+          required=(
+            "obs-vdoninja-windows-x64-setup.exe"
+            "obs-vdoninja-windows-x64.zip"
+            "obs-vdoninja-windows-x64-obs32.0-32.1-setup.exe"
+            "obs-vdoninja-windows-x64-obs32.0-32.1.zip"
+            "obs-vdoninja-linux-x86_64.tar.gz"
+            "obs-vdoninja-linux-x86_64-ubuntu26.04.tar.gz"
+            "obs-vdoninja-linux-x86_64.flatpak"
+            "obs-vdoninja-macos-arm64.pkg"
+            "obs-vdoninja-macos-arm64.zip"
+          )
+          for f in "${required[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "Missing required release artifact: $f"
+              exit 1
+            fi
+          done
+          shopt -s nullglob
+          files=( *.zip *.tar.gz *.exe *.pkg *.flatpak )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No release files found for checksum generation."
+            exit 1
+          fi
+          sha256sum "${files[@]}" > checksums.txt
+          cat checksums.txt
+
+      - name: Submit Artifacts to VirusTotal
+        if: ${{ env.VT_API_KEY != '' }}
+        continue-on-error: true
+        run: |
+          cd artifacts
+          shopt -s nullglob
+          files=( *.zip *.tar.gz *.exe *.pkg *.flatpak )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No release files found for VirusTotal submission."
+            exit 1
+          fi
+
+          for file in "${files[@]}"; do
+            echo "Submitting $file to VirusTotal..."
+            response_file="virustotal-${file}.json"
+            curl --fail --silent --show-error --max-time 300 \
+              --request POST \
+              --url "https://www.virustotal.com/api/v3/files" \
+              --header "x-apikey: ${VT_API_KEY}" \
+              --form "file=@${file}" \
+              > "${response_file}"
+
+            analysis_id=$(jq -r '.data.id // empty' "${response_file}")
+            if [ -n "${analysis_id}" ]; then
+              echo "VirusTotal analysis for ${file}: https://www.virustotal.com/gui/file-analysis/${analysis_id}"
+            fi
+          done
+
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ github.ref_name }}"
+          # Title is the bare tag ("v1.2.3") to match every historical release on
+          # this repo. Do not prefix it with "Release" -- that inconsistency is
+          # what made the releases page look like two different naming schemes.
+          release_args=(
+            "$tag"
+            --verify-tag
+            --title "$tag"
+            --notes-file artifacts/release-notes.md
+          )
+          if [[ "$tag" == *-beta* || "$tag" == *-alpha* || "$tag" == *-rc* ]]; then
+            release_args+=(--prerelease)
+          else
+            release_args+=(--latest)
+          fi
+
+          release_files=(
+            artifacts/*.zip
+            artifacts/*.tar.gz
+            artifacts/*.exe
+            artifacts/*.pkg
+            artifacts/*.flatpak
+            artifacts/checksums.txt
+          )
+
+          retry() {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if "$@"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 5 ]; then
+                sleep $((attempt * 10))
+              fi
+            done
+            return 1
+          }
+
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            retry gh release create "${release_args[@]}"
+          else
+            edit_args=("$tag" --title "$tag" --notes-file artifacts/release-notes.md)
+            if [[ "$tag" != *-beta* && "$tag" != *-alpha* && "$tag" != *-rc* ]]; then
+              edit_args+=(--latest)
+            fi
+            retry gh release edit "${edit_args[@]}"
+          fi
+          for file in "${release_files[@]}"; do
+            retry gh release upload "$tag" "$file" --clobber
+          done
+
+          # All assets are attached by this point, so publish. This also rescues a
+          # release that an earlier interrupted run left as a draft: a draft is
+          # invisible to users and is never a state a tagged build should end in.
+          retry gh release edit "$tag" --draft=false
