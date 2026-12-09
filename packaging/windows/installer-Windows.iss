@@ -1,7 +1,7 @@
 ; Instalador do Live Call para OBS Studio 33.0 ou superior (Windows x64).
 ;
 ; Instala no formato novo de plugins do OBS 33:
-;   C:\ProgramData\obs-studio\plugins\live-call\bin\64bit\live-call.dll
+;   C:\ProgramData\obs-studio\plugins\live-call\live-call.dll
 ;   C:\ProgramData\obs-studio\plugins\live-call\data\...
 ; Esse local vale para todas as instalacoes do OBS da maquina e nao e
 ; marcado como "Legacy" no Gerenciador de Plugins.
@@ -53,11 +53,15 @@ RestartApplications=no
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]
-Source: "{#MySourceDir}\{#MyPluginName}\bin\64bit\*"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\{#MyPluginName}\{#MyPluginName}.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\{#MyPluginName}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MySourceDir}\LICENSE"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MySourceDir}\README.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MySourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+
+[InstallDelete]
+; Remove a copia da versao 0.1.0, que ficava no layout legado (bin\64bit)
+Type: filesandordirs; Name: "{app}\bin"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
@@ -124,16 +128,16 @@ begin
   Result := True;
   ObsRoot := FindObsRoot();
   if ObsRoot = '' then begin
-    Result := MsgBox('O OBS Studio nao foi encontrado neste computador.' + #13#10#13#10 +
+    Result := SuppressibleMsgBox('O OBS Studio nao foi encontrado neste computador.' + #13#10#13#10 +
       'O Live Call precisa do OBS Studio {#MyMinObsMajor}.0 ou superior. ' +
-      'Deseja instalar o plugin mesmo assim?', mbConfirmation, MB_YESNO) = IDYES;
+      'Deseja instalar o plugin mesmo assim?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
     exit;
   end;
 
   Major := GetObsMajorVersion(ObsRoot);
   if (Major > 0) and (Major < {#MyMinObsMajor}) then
-    Result := MsgBox('A versao do OBS Studio instalada (' + IntToStr(Major) + '.x) e anterior a {#MyMinObsMajor}.0.' + #13#10#13#10 +
+    Result := SuppressibleMsgBox('A versao do OBS Studio instalada (' + IntToStr(Major) + '.x) e anterior a {#MyMinObsMajor}.0.' + #13#10#13#10 +
       'O Live Call foi feito para o OBS Studio {#MyMinObsMajor}.0 ou superior e pode nao carregar nesta versao. ' +
       'Atualize o OBS em Ajuda > Verificar atualizacoes.' + #13#10#13#10 +
-      'Deseja continuar mesmo assim?', mbConfirmation, MB_YESNO) = IDYES;
+      'Deseja continuar mesmo assim?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
 end;

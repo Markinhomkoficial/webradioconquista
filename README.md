@@ -13,7 +13,7 @@ Uso exclusivo da emissora.
 O instalador usa o formato novo de plugins do OBS 33:
 
 ```
-C:\ProgramData\obs-studio\plugins\live-call\bin\64bit\live-call.dll
+C:\ProgramData\obs-studio\plugins\live-call\live-call.dll
 C:\ProgramData\obs-studio\plugins\live-call\data\
 ```
 

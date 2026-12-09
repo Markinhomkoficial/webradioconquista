@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(live-call VERSION 0.1.0 LANGUAGES C CXX)
+project(live-call VERSION 0.1.1 LANGUAGES C CXX)
 
 # Plugin configuration
 set(PLUGIN_AUTHOR "Live Call (baseado no ninja-obs-plugin da VDO.Ninja Community)")
@@ -545,8 +545,8 @@ if(BUILD_PLUGIN)
     include(GNUInstallDirs)
 
     if(WIN32)
-        # Formato novo de plugins do OBS 33+: C:\ProgramData\obs-studio\plugins\<nome>\{bin\64bit,data}
-        set(OBS_PLUGIN_DIR "${PROJECT_NAME}/bin/64bit")
+        # Formato novo de plugins do OBS 33+: C:\ProgramData\obs-studio\plugins\<nome>\<nome>.dll + data\
+        set(OBS_PLUGIN_DIR "${PROJECT_NAME}")
         set(OBS_DATA_DIR "${PROJECT_NAME}/data")
     elseif(APPLE)
         set(OBS_PLUGIN_DIR "lib/obs-plugins")

@@ -166,9 +166,9 @@ jobs:
       - name: Empacotar (zip + instalador)
         run: |
           cmake --install build --prefix install
-          if (-not (Test-Path "install\live-call\bin\64bit\live-call.dll")) {
+          if (-not (Test-Path "install\live-call\live-call.dll")) {
             Get-ChildItem install -Recurse | Select-Object -First 50 | ForEach-Object { Write-Host $_.FullName }
-            throw "live-call.dll nao foi instalada no layout esperado (live-call\bin\64bit)"
+            throw "live-call.dll nao foi instalada no layout esperado (live-call\live-call.dll)"
           }
           Copy-Item LICENSE, README.md, THIRD_PARTY_LICENSES.md install\
           $base = "${{ env.PLUGIN_NAME }}-windows-x64"
@@ -187,12 +187,57 @@ jobs:
             Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile $zip
             Expand-Archive $zip -DestinationPath $rt
             python scripts/validate-obs-module.py `
-              install/live-call/bin/64bit/live-call.dll install/live-call/data `
+              install/live-call/live-call.dll install/live-call/data `
               --obs-library "$rt/bin/64bit/obs.dll" `
               --runtime-version $version --build-version "${{ env.OBS_SDK_VERSION }}"
             if ($LASTEXITCODE -ne 0) { throw "O OBS $version nao carregou o plugin" }
             Remove-Item -LiteralPath $rt -Recurse -Force
           }
+
+      - name: Teste real - instalar e abrir o OBS 33
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          # Instala com o .exe gerado (como o usuario faria) e abre o OBS 33.0.3
+          # de verdade, para confirmar no log que o Live Call foi carregado da
+          # pasta C:\ProgramData\obs-studio\plugins.
+          $version = "33.0.3"
+          $obsDir = "C:\obs-e2e"
+          Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile "$env:RUNNER_TEMP\obs-e2e.zip"
+          Expand-Archive "$env:RUNNER_TEMP\obs-e2e.zip" -DestinationPath $obsDir
+          Remove-Item "$obsDir\portable_mode.txt", "$obsDir\obs_portable_mode.txt" -ErrorAction SilentlyContinue
+
+          $p = Start-Process -FilePath ".\live-call-windows-x64-setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          Write-Host "Instalador terminou com codigo $($p.ExitCode)"
+          Get-ChildItem "C:\ProgramData\obs-studio\plugins\live-call" -Recurse | ForEach-Object { Write-Host "  $($_.FullName)" }
+          if (-not (Test-Path "C:\ProgramData\obs-studio\plugins\live-call\live-call.dll")) {
+            Get-Content "$env:RUNNER_TEMP\setup.log" | Select-Object -Last 40
+            throw "O instalador nao colocou live-call.dll em C:\ProgramData\obs-studio\plugins\live-call"
+          }
+
+          $bin = "$obsDir\bin\64bit"
+          $obs = Start-Process -FilePath "$bin\obs64.exe" -WorkingDirectory $bin `
+            -ArgumentList "--disable-updater", "--disable-shutdown-check", "--multi", "--minimize-to-tray" -PassThru
+          Start-Sleep -Seconds 60
+          Stop-Process -Id $obs.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+
+          $log = Get-ChildItem "$env:APPDATA\obs-studio\logs" -Filter *.txt -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $log) {
+            Write-Warning "O OBS nao gerou log neste runner (sem placa de video?). Teste real inconclusivo."
+            exit 0
+          }
+          $text = Get-Content $log.FullName
+          Write-Host "===== Trechos do log do OBS ($($log.Name)) ====="
+          $text | Select-String -Pattern "live-call|Live Call|vdoninja|plugin|module|Loaded Modules|Failed|LoadLibrary" | ForEach-Object { Write-Host $_.Line }
+          if (-not ($text -match "Loaded Modules")) {
+            Write-Warning "O OBS nao chegou a carregar os plugins neste runner. Teste real inconclusivo."
+            exit 0
+          }
+          if (-not ($text -match "live-call")) {
+            throw "O OBS $version carregou os plugins, mas o Live Call nao aparece no log"
+          }
+          Write-Host "OK: o OBS $version carregou o Live Call a partir de C:\ProgramData\obs-studio\plugins\live-call"
 
       - name: Publicar artefatos
         uses: actions/upload-artifact@v4

@@ -64,8 +64,8 @@ $resolvedSource = Resolve-Path $SourceDir
 $resolvedOutput = Resolve-Path $OutputDir
 $resolvedScript = Resolve-Path $InnoScript
 
-if (-not (Test-Path (Join-Path $resolvedSource "live-call\bin\64bit\live-call.dll"))) {
-    throw "Missing plugin payload in '$resolvedSource\live-call\bin\64bit\live-call.dll'."
+if (-not (Test-Path (Join-Path $resolvedSource "live-call\live-call.dll"))) {
+    throw "Missing plugin payload in '$resolvedSource\live-call\live-call.dll'."
 }
 
 $iscc = Resolve-IsccPath
