@@ -41,6 +41,11 @@ PrivilegesRequired=admin
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=live-call.ico
+WizardImageFile=wizard-164.bmp,wizard-328.bmp
+WizardSmallImageFile=small-55.bmp,small-110.bmp
+WizardImageStretch=no
+UninstallDisplayIcon={app}\live-call.ico
 OutputDir={#MyOutputDir}
 OutputBaseFilename={#MyOutputBaseFilename}
 UninstallDisplayName=Live Call para OBS Studio
@@ -55,6 +60,7 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 [Files]
 Source: "{#MySourceDir}\{#MyPluginName}\{#MyPluginName}.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\{#MyPluginName}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "live-call.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\LICENSE"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MySourceDir}\README.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MySourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\docs"; Flags: ignoreversion

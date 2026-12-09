@@ -154,13 +154,13 @@ python3 - "$WEB_DIR/entrar/index.html" "$EMISSORA" <<'PY'
 import sys, json
 path, nome = sys.argv[1:3]
 html = open(path, encoding="utf-8").read()
-html = html.replace('emissora: "Emissora",', 'emissora: ' + json.dumps(nome, ensure_ascii=False) + ',', 1)
+html = html.replace('emissora: "Live Call",', 'emissora: ' + json.dumps(nome, ensure_ascii=False) + ',', 1)
+html = html.replace('vdoBase: "https://vdo.ninja/",', 'vdoBase: "",', 1)  # usa o VDO.Ninja desta VPS
 open(path, "w", encoding="utf-8").write(html)
 PY
-if [[ -f "$SCRIPT_DIR/convidado/logo.png" ]]; then
-	install -m 0644 "$SCRIPT_DIR/convidado/logo.png" "$WEB_DIR/entrar/logo.png"
-	sed -i 's|logo: "",|logo: "logo.png",|' "$WEB_DIR/entrar/index.html"
-fi
+for f in logo.png icone.png; do
+	[[ -f "$SCRIPT_DIR/convidado/$f" ]] && install -m 0644 "$SCRIPT_DIR/convidado/$f" "$WEB_DIR/entrar/$f"
+done
 
 # -----------------------------------------------------------------------------
 log "Instalando o servidor de sinalizacao"

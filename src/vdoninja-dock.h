@@ -44,6 +44,7 @@ private slots:
 	void onCopyViewLink();
 	void onCopyPushLink();
 	void onCopyWhepLink();
+	void onNewGuest();
 	void updateStats();
 	void onSettingsChanged();
 
@@ -81,6 +82,7 @@ private:
 	QLabel *lblSystemCpu;
 	QLabel *lblChat;
 	QLabel *lblVersion;
+	QLabel *lblGuestMessage = nullptr;
 	QElapsedTimer linkMessageTimer_;
 	bool linkMessageStreaming_ = false;
 	VDONinjaUpdateChecker *updateChecker_ = nullptr;

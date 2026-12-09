@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Entrar ao vivo</title>
+<link rel="icon" type="image/png" href="icone.png">
 <meta name="claude:search" content="Página em português para convidados e repórteres entrarem ao vivo numa transmissão. Guia em quatro passos: nome, fones de ouvido, escolha do microfone com medidor de nível e prévia da câmera. Visual limpo com botões grandes, pensado para celular.">
 <style>
 	:root {
-		--cor: #d62828;        /* cor da emissora (troque em CONFIG.cor) */
-		--cor-escura: #a61e1e;
+		--cor: #c8102e;        /* cor da emissora (troque em CONFIG.cor) */
+		--cor-escura: #a50d26;
 		--fundo: #f5f3ef;
 		--cartao: #ffffff;
 		--texto: #1c1b19;
@@ -31,7 +32,7 @@
 	}
 	.app { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 20px 16px 32px; }
 	header.marca { width: 100%; max-width: 520px; display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-	header.marca img { height: 40px; width: auto; }
+	header.marca img { height: 46px; width: auto; max-width: 70%; object-fit: contain; }
 	header.marca .nome { font-weight: 800; font-size: 20px; letter-spacing: -0.01em; }
 	header.marca .aovivo { margin-left: auto; font-size: 13px; font-weight: 700; color: #fff; background: var(--cor); padding: 4px 10px; border-radius: 99px; letter-spacing: 0.04em; }
 
@@ -232,11 +233,12 @@
    CONFIGURAÇÃO DA EMISSORA
    ======================================================================= */
 const CONFIG = {
-	emissora: "Emissora",          // nome exibido no topo
-	logo: "",                      // ex.: "logo.png" (arquivo na mesma pasta); vazio = sem logo
-	cor: "#d62828",                // cor principal da página
+	emissora: "Live Call",         // nome exibido no topo (e no título da aba)
+	logo: "logo.png",              // arquivo na mesma pasta; vazio = mostra o nome em texto
+	cor: "#c8102e",                // vermelho do logo do Live Call
 	// Endereço do VDO.Ninja. Vazio = o mesmo servidor desta página (VPS da emissora).
-	vdoBase: "",
+	// Enquanto a VPS não estiver no ar, usa o VDO.Ninja público.
+	vdoBase: "https://vdo.ninja/",
 	rodape: "Problemas para entrar? Fale com a produção."
 };
 /* ======================================================================= */

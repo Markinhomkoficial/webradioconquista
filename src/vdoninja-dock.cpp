@@ -1,21 +1,28 @@
 #include "vdoninja-dock.h"
 
+#include <obs-frontend-api.h>
+
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QScrollArea>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QToolButton>
+#include <QUuid>
 #include <QVBoxLayout>
+#include <cctype>
 #include <cstring>
 #include <optional>
 
+#include <graphics/vec2.h>
 #include <util/config-file.h>
 
 #include "plugin-main.h"
@@ -94,6 +101,38 @@ void VDONinjaDock::setupUi()
 	QVBoxLayout *layout = new QVBoxLayout(container);
 	layout->setContentsMargins(10, 10, 10, 10);
 	layout->setSpacing(8);
+
+	// Logo do Live Call
+	if (char *logoPath = obs_module_file("livecall-logo.png")) {
+		QPixmap logo(QString::fromUtf8(logoPath));
+		bfree(logoPath);
+		if (!logo.isNull()) {
+			auto *lblLogo = new QLabel(container);
+			lblLogo->setPixmap(logo.scaledToHeight(44, Qt::SmoothTransformation));
+			lblLogo->setAlignment(Qt::AlignCenter);
+			lblLogo->setContentsMargins(0, 2, 0, 6);
+			layout->addWidget(lblLogo);
+		}
+	}
+
+	// Convidados: um clique cria a fonte no OBS e copia o link para o convidado
+	QGroupBox *grpGuests = new QGroupBox(obs_module_text_vdo("LiveCall.Guests"), container);
+	QVBoxLayout *guestsLayout = new QVBoxLayout(grpGuests);
+	auto *btnNewGuest = new QPushButton(obs_module_text_vdo("LiveCall.NewGuest"), grpGuests);
+	btnNewGuest->setMinimumHeight(36);
+	btnNewGuest->setStyleSheet("QPushButton { background-color: #c8102e; color: white; font-weight: bold; }"
+	                           "QPushButton:hover { background-color: #a50d26; }");
+	connect(btnNewGuest, &QPushButton::clicked, this, &VDONinjaDock::onNewGuest);
+	auto *lblGuestHelp = new QLabel(obs_module_text_vdo("LiveCall.NewGuest.Help"), grpGuests);
+	lblGuestHelp->setWordWrap(true);
+	lblGuestMessage = new QLabel(grpGuests);
+	lblGuestMessage->setWordWrap(true);
+	lblGuestMessage->setVisible(false);
+	lblGuestMessage->setStyleSheet("color: #4caf50; font-weight: bold;");
+	guestsLayout->addWidget(btnNewGuest);
+	guestsLayout->addWidget(lblGuestHelp);
+	guestsLayout->addWidget(lblGuestMessage);
+	layout->addWidget(grpGuests);
 
 	// Credentials Group
 	QGroupBox *grpCreds = new QGroupBox(obs_module_text_vdo("VDONinja.Dock.SessionSetup"), container);
@@ -560,6 +599,86 @@ void VDONinjaDock::onCopyPushLink()
 		QApplication::clipboard()->setText(url);
 		showLinkMessage("VDONinja.Dock.LinkCopied");
 	}
+}
+
+// Pagina simplificada do convidado (GitHub Pages enquanto a VPS nao estiver no ar)
+static const char *kLiveCallGuestPageUrl = "https://markinhomkoficial.github.io/live-call-convidado/";
+
+static std::string urlEncodeComponent(const std::string &value)
+{
+	static const char *hex = "0123456789ABCDEF";
+	std::string out;
+	for (unsigned char c : value) {
+		if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+			out += static_cast<char>(c);
+		} else {
+			out += '%';
+			out += hex[c >> 4];
+			out += hex[c & 15];
+		}
+	}
+	return out;
+}
+
+void VDONinjaDock::onNewGuest()
+{
+	// ID unico do convidado: ele envia com este ID e a fonte do OBS recebe com o mesmo
+	const std::string guestId = "lc" + QUuid::createUuid().toString(QUuid::Id128).left(10).toLower().toStdString();
+	const std::string password = editPassword->text().toStdString();
+	const std::string roomId = editRoomId->text().trimmed().toStdString();
+
+	// Nome livre: "Convidado 1", "Convidado 2", ...
+	std::string name;
+	for (int n = 1; n < 1000; ++n) {
+		name = "Convidado " + std::to_string(n);
+		obs_source_t *existing = obs_get_source_by_name(name.c_str());
+		if (!existing)
+			break;
+		obs_source_release(existing);
+	}
+
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_string(settings, "stream_id", guestId.c_str());
+	obs_data_set_string(settings, "password", password.c_str());
+	obs_data_set_string(settings, "room_id", roomId.c_str());
+	obs_data_set_int(settings, "width", 1920);
+	obs_data_set_int(settings, "height", 1080);
+	obs_source_t *source = obs_source_create("livecall_source", name.c_str(), settings, nullptr);
+	obs_data_release(settings);
+
+	bool added = false;
+	if (source) {
+		obs_source_t *sceneSource = obs_frontend_get_current_scene();
+		if (obs_scene_t *scene = obs_scene_from_source(sceneSource)) {
+			if (obs_sceneitem_t *item = obs_scene_add(scene, source)) {
+				// Ocupa a tela inteira da cena
+				obs_video_info ovi;
+				if (obs_get_video_info(&ovi)) {
+					vec2 bounds;
+					vec2_set(&bounds, static_cast<float>(ovi.base_width), static_cast<float>(ovi.base_height));
+					obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+					obs_sceneitem_set_bounds(item, &bounds);
+				}
+				added = true;
+			}
+		}
+		obs_source_release(sceneSource);
+		obs_source_release(source);
+	}
+
+	std::string url = std::string(kLiveCallGuestPageUrl) + "?s=" + urlEncodeComponent(guestId);
+	if (!roomId.empty())
+		url += "&r=" + urlEncodeComponent(roomId);
+	if (!password.empty())
+		url += "&p=" + urlEncodeComponent(password);
+	QApplication::clipboard()->setText(QString::fromStdString(url));
+
+	const QString text =
+	    QString::fromUtf8(obs_module_text_vdo(added ? "LiveCall.GuestCreated" : "LiveCall.GuestLinkOnly"))
+	        .arg(QString::fromStdString(name));
+	lblGuestMessage->setText(text);
+	lblGuestMessage->setVisible(true);
+	logInfo("Novo convidado: fonte '%s', ID %s", name.c_str(), guestId.c_str());
 }
 
 void VDONinjaDock::showLinkMessage(const char *key)
