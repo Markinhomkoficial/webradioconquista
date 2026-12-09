@@ -14,14 +14,16 @@
 #    call.SEUDOMINIO   wss.SEUDOMINIO   turn.SEUDOMINIO
 #
 #  Uso (como root):
-#    bash instalar-vps.sh SEUDOMINIO SEU-EMAIL
+#    bash instalar-vps.sh SEUDOMINIO SEU-EMAIL ["NOME DA EMISSORA"]
 #  Exemplo:
-#    bash instalar-vps.sh radioconquista.com.br tecnico@radioconquista.com.br
+#    bash instalar-vps.sh radioconquista.com.br tecnico@radioconquista.com.br "Radio Conquista"
 # =============================================================================
 set -euo pipefail
 
 DOMINIO="${1:-}"
 EMAIL="${2:-}"
+EMISSORA="${3:-Live Call}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ -z "$DOMINIO" || -z "$EMAIL" ]]; then
 	echo "Uso: bash $0 SEUDOMINIO SEU-EMAIL"
 	echo "Exemplo: bash $0 radioconquista.com.br tecnico@radioconquista.com.br"
@@ -144,6 +146,21 @@ html = re.sub(r"// session\.customWSS = true;", lambda m: block, html, count=1)
 open(path, "w", encoding="utf-8").write(html)
 PY
 grep -q "LIVE CALL: servidores da emissora" "$WEB_DIR/index.html" || erro "Falha ao configurar o index.html"
+
+log "Instalando a pagina simplificada do convidado (/entrar)"
+install -d "$WEB_DIR/entrar"
+install -m 0644 "$SCRIPT_DIR/convidado/index.html" "$WEB_DIR/entrar/index.html"
+python3 - "$WEB_DIR/entrar/index.html" "$EMISSORA" <<'PY'
+import sys, json
+path, nome = sys.argv[1:3]
+html = open(path, encoding="utf-8").read()
+html = html.replace('emissora: "Emissora",', 'emissora: ' + json.dumps(nome, ensure_ascii=False) + ',', 1)
+open(path, "w", encoding="utf-8").write(html)
+PY
+if [[ -f "$SCRIPT_DIR/convidado/logo.png" ]]; then
+	install -m 0644 "$SCRIPT_DIR/convidado/logo.png" "$WEB_DIR/entrar/logo.png"
+	sed -i 's|logo: "",|logo: "logo.png",|' "$WEB_DIR/entrar/index.html"
+fi
 
 # -----------------------------------------------------------------------------
 log "Instalando o servidor de sinalizacao"
@@ -290,15 +307,16 @@ cat <<EOF
 =============================================================================
  Live Call - servidor instalado
 =============================================================================
- Pagina do convidado : https://$CALL_HOST
+ Pagina do convidado : https://$CALL_HOST/entrar/
+ VDO.Ninja completo  : https://$CALL_HOST
  Sinalizacao (OBS)   : wss://$WSS_HOST:443
  TURN                : turn:$TURN_HOST:3478  /  turns:$TURN_HOST:5349
  Usuario TURN        : $TURN_USER
  Senha TURN          : $TURN_PASS
  (credenciais salvas em $CRED_FILE)
 
- Teste rapido: abra https://$CALL_HOST no celular, toque em
- "Add your Camera to OBS" e confirme que a camera abre.
+ Teste rapido: abra https://$CALL_HOST/entrar/ no celular e siga os
+ passos ate ver a camera (sem codigo de entrada ela fica em modo demonstracao).
 
  Logs: journalctl -u livecall-signaling -f   |   tail -f /var/log/turnserver.log
 =============================================================================

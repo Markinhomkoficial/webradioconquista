@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Entrar ao vivo</title>
+<meta name="claude:search" content="Página em português para convidados e repórteres entrarem ao vivo numa transmissão. Guia em quatro passos: nome, fones de ouvido, escolha do microfone com medidor de nível e prévia da câmera. Visual limpo com botões grandes, pensado para celular.">
+<style>
+	:root {
+		--cor: #d62828;        /* cor da emissora (troque em CONFIG.cor) */
+		--cor-escura: #a61e1e;
+		--fundo: #f5f3ef;
+		--cartao: #ffffff;
+		--texto: #1c1b19;
+		--suave: #6b6760;
+		--borda: #e3dfd8;
+		--ok: #1f8a4c;
+		--aviso: #b26a00;
+		--raio: 18px;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; }
+	body {
+		font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+		background: var(--fundo);
+		color: var(--texto);
+		font-size: 18px;
+		line-height: 1.45;
+		-webkit-font-smoothing: antialiased;
+	}
+	.app { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 20px 16px 32px; }
+	header.marca { width: 100%; max-width: 520px; display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+	header.marca img { height: 40px; width: auto; }
+	header.marca .nome { font-weight: 800; font-size: 20px; letter-spacing: -0.01em; }
+	header.marca .aovivo { margin-left: auto; font-size: 13px; font-weight: 700; color: #fff; background: var(--cor); padding: 4px 10px; border-radius: 99px; letter-spacing: 0.04em; }
+
+	.progresso { width: 100%; max-width: 520px; display: flex; gap: 6px; margin-bottom: 16px; }
+	.progresso span { flex: 1; height: 5px; border-radius: 99px; background: var(--borda); transition: background .3s; }
+	.progresso span.feito { background: var(--cor); }
+
+	.cartao { width: 100%; max-width: 520px; background: var(--cartao); border-radius: var(--raio); padding: 26px 22px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06); }
+	.passo { display: none; }
+	.passo.ativo { display: block; animation: entra .25s ease-out; }
+	@keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+	h1 { font-size: 26px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.02em; }
+	p { margin: 0 0 16px; }
+	.suave { color: var(--suave); }
+	.icone-grande { width: 72px; height: 72px; border-radius: 20px; background: color-mix(in srgb, var(--cor) 10%, white); color: var(--cor); display: grid; place-items: center; margin-bottom: 16px; }
+	.icone-grande svg { width: 40px; height: 40px; }
+
+	label.campo { display: block; font-weight: 700; margin: 8px 0 6px; }
+	input[type=text], select {
+		width: 100%; font: inherit; padding: 14px 16px; border: 2px solid var(--borda); border-radius: 14px; background: #fff; color: var(--texto);
+	}
+	input[type=text]:focus, select:focus { outline: none; border-color: var(--cor); }
+
+	.botao { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; font: inherit; font-weight: 800; font-size: 19px; padding: 17px 20px; border: 0; border-radius: 16px; cursor: pointer; margin-top: 14px; transition: transform .05s, background .2s; }
+	.botao:active { transform: scale(.99); }
+	.botao.principal { background: var(--cor); color: #fff; }
+	.botao.principal:hover { background: var(--cor-escura); }
+	.botao.secundario { background: transparent; color: var(--texto); border: 2px solid var(--borda); }
+	.botao[disabled] { opacity: .45; cursor: not-allowed; }
+
+	.opcoes { display: grid; gap: 12px; margin-top: 8px; }
+	.opcao { display: flex; align-items: center; gap: 14px; text-align: left; width: 100%; font: inherit; background: #fff; border: 2px solid var(--borda); border-radius: 16px; padding: 16px; cursor: pointer; color: var(--texto); }
+	.opcao:hover { border-color: color-mix(in srgb, var(--cor) 50%, var(--borda)); }
+	.opcao.marcada { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 6%, white); }
+	.opcao svg { width: 34px; height: 34px; flex: none; color: var(--cor); }
+	.opcao b { display: block; font-size: 18px; }
+	.opcao small { display: block; color: var(--suave); font-size: 15px; margin-top: 2px; }
+
+	.dica { border-radius: 14px; padding: 14px 16px; font-size: 16px; margin: 14px 0 0; }
+	.dica.aviso { background: #fff4e0; color: #6b4000; }
+	.dica.ok { background: #e6f5ec; color: #14532d; }
+	.dica.erro { background: #fde8e8; color: #7a1414; }
+	.dica ul { margin: 6px 0 0; padding-left: 20px; }
+
+	.video { position: relative; width: 100%; aspect-ratio: 16/9; background: #111; border-radius: 14px; overflow: hidden; margin: 6px 0 12px; }
+	.video video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+	.video video.traseira { transform: none; }
+	.video .sem { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; font-size: 16px; }
+
+	.medidor { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+	.medidor svg { width: 24px; height: 24px; color: var(--suave); flex: none; }
+	.barra { flex: 1; height: 14px; background: #eee; border-radius: 99px; overflow: hidden; }
+	.barra i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--ok), #9bd35a 70%, #f0b429); border-radius: 99px; transition: width .08s linear; }
+
+	.linha { display: flex; gap: 10px; }
+	.linha .botao { margin-top: 0; }
+
+	/* Tela ao vivo */
+	.aovivo-tela { position: fixed; inset: 0; display: none; flex-direction: column; background: #000; }
+	.aovivo-tela.ativo { display: flex; }
+	.aovivo-topo { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #111; color: #fff; font-size: 15px; }
+	.aovivo-topo .ponto { width: 10px; height: 10px; border-radius: 50%; background: #39d353; box-shadow: 0 0 0 4px rgba(57,211,83,.2); }
+	.aovivo-topo button { margin-left: auto; font: inherit; font-weight: 700; color: #fff; background: #b42318; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+	.aovivo-tela iframe { flex: 1; width: 100%; border: 0; }
+
+	footer { margin-top: 18px; font-size: 13px; color: var(--suave); text-align: center; max-width: 520px; }
+	.demo { width: 100%; max-width: 520px; background: #fff4e0; color: #6b4000; border-radius: 12px; padding: 10px 14px; font-size: 14px; margin-bottom: 14px; display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+	<header class="marca">
+		<img id="logo" alt="" hidden>
+		<span class="nome" id="nomeEmissora">Emissora</span>
+		<span class="aovivo">AO VIVO</span>
+	</header>
+
+	<div class="demo" id="avisoDemo">Modo de demonstração: este link não tem um código de entrada. Você pode testar os passos, mas não vai entrar no ar.</div>
+
+	<div class="progresso" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+	<main class="cartao">
+		<!-- Passo 1: boas-vindas -->
+		<section class="passo ativo" data-passo="1">
+			<div class="icone-grande" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.55-2.28A1 1 0 0 1 21 8.62v6.76a1 1 0 0 1-1.45.9L15 14"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
+			</div>
+			<h1>Você foi convidado para entrar ao vivo</h1>
+			<p class="suave">Leva menos de um minuto. Vamos conferir o fone, o microfone e a câmera antes de você entrar.</p>
+			<label class="campo" for="nome">Seu nome</label>
+			<input type="text" id="nome" autocomplete="name" placeholder="Ex.: Ana Souza - Repórter" maxlength="60">
+			<button class="botao principal" id="btnComecar">Começar</button>
+		</section>
+
+		<!-- Passo 2: fones -->
+		<section class="passo" data-passo="2">
+			<div class="icone-grande" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+			</div>
+			<h1>Use fones de ouvido</h1>
+			<p>Com fones, o som do estúdio não volta pelo seu microfone. Assim não há <b>eco nem microfonia</b> no ar.</p>
+			<p class="suave">Pode ser o fone do celular, com ou sem fio.</p>
+			<div class="opcoes">
+				<button class="opcao" data-fone="sim">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+					<span><b>Estou de fones</b><small>Recomendado</small></span>
+				</button>
+				<button class="opcao" data-fone="nao">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+					<span><b>Não tenho fones agora</b><small>Dá para entrar, com alguns cuidados</small></span>
+				</button>
+			</div>
+			<div class="dica aviso" id="dicaSemFone" hidden>
+				<b>Tudo bem. Para evitar eco:</b>
+				<ul>
+					<li>Deixe o volume do aparelho <b>baixo</b>.</li>
+					<li>Fale perto do microfone.</li>
+					<li>Fique em um lugar silencioso.</li>
+				</ul>
+			</div>
+			<button class="botao principal" id="btnFones" disabled>Continuar</button>
+		</section>
+
+		<!-- Passo 3: microfone -->
+		<section class="passo" data-passo="3">
+			<div class="icone-grande" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3"/></svg>
+			</div>
+			<h1>Qual microfone você vai usar?</h1>
+			<div class="opcoes">
+				<button class="opcao" data-mic="interno">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+					<span><b>O do próprio aparelho</b><small>Microfone do celular, notebook ou do fone</small></span>
+				</button>
+				<button class="opcao" data-mic="externo">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8"/></svg>
+					<span><b>Microfone externo</b><small>Lapela, microfone USB ou de mão conectado</small></span>
+				</button>
+			</div>
+			<div id="blocoMic" hidden>
+				<div id="escolhaMic" hidden>
+					<label class="campo" for="selMic">Escolha o microfone</label>
+					<select id="selMic"></select>
+				</div>
+				<div class="medidor" aria-label="Nível do microfone">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/></svg>
+					<div class="barra"><i id="nivel"></i></div>
+				</div>
+				<p class="suave" id="textoNivel" style="font-size:16px">Fale alguma coisa: a barra verde deve se mexer.</p>
+			</div>
+			<div class="dica erro" id="erroPermissao" hidden></div>
+			<button class="botao principal" id="btnMic" disabled>Continuar</button>
+		</section>
+
+		<!-- Passo 4: câmera -->
+		<section class="passo" data-passo="4">
+			<h1>Confira sua imagem</h1>
+			<div class="video"><video id="previa" autoplay playsinline muted></video><div class="sem" id="semVideo">Abrindo a câmera…</div></div>
+			<div class="linha" id="linhaCamera">
+				<button class="botao secundario" id="btnVirar" hidden>
+					<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 14a3 3 0 0 1-5 2.2"/></svg>
+					Trocar câmera
+				</button>
+			</div>
+			<div id="escolhaCam" hidden>
+				<label class="campo" for="selCam">Câmera</label>
+				<select id="selCam"></select>
+			</div>
+			<div class="dica ok">
+				<b>Para ficar bonito no ar:</b>
+				<ul>
+					<li>Celular <b>deitado</b> (na horizontal), se possível.</li>
+					<li>Luz de frente para você, não atrás.</li>
+					<li>Câmera na altura dos olhos.</li>
+				</ul>
+			</div>
+			<button class="botao principal" id="btnEntrar">Entrar ao vivo</button>
+			<div class="dica aviso" id="dicaDemo" hidden>Modo de demonstração: com o link enviado pela produção, você entraria ao vivo agora.</div>
+		</section>
+	</main>
+
+	<footer id="rodape"></footer>
+</div>
+
+<!-- Tela depois de entrar -->
+<div class="aovivo-tela" id="telaAoVivo">
+	<div class="aovivo-topo">
+		<span class="ponto" aria-hidden="true"></span>
+		<span id="textoConectado">Conectado. Aguarde a produção chamar você.</span>
+		<button id="btnSair">Sair</button>
+	</div>
+	<iframe id="quadro" allow="camera; microphone; autoplay; fullscreen; display-capture; clipboard-write" title="Transmissão"></iframe>
+</div>
+
+<script>
+/* =======================================================================
+   CONFIGURAÇÃO DA EMISSORA
+   ======================================================================= */
+const CONFIG = {
+	emissora: "Emissora",          // nome exibido no topo
+	logo: "",                      // ex.: "logo.png" (arquivo na mesma pasta); vazio = sem logo
+	cor: "#d62828",                // cor principal da página
+	// Endereço do VDO.Ninja. Vazio = o mesmo servidor desta página (VPS da emissora).
+	vdoBase: "",
+	rodape: "Problemas para entrar? Fale com a produção."
+};
+/* ======================================================================= */
+
+(function () {
+	"use strict";
+	const $ = (id) => document.getElementById(id);
+	const q = new URLSearchParams(location.search);
+
+	// Link gerado pelo Live Call: ?s=<id do convidado>&r=<sala>&p=<senha>&n=<nome>
+	const entrada = {
+		stream: q.get("s") || q.get("push") || "",
+		sala: q.get("r") || q.get("room") || "",
+		senha: q.get("p") || q.get("password") || "",
+		nome: q.get("n") || q.get("label") || "",
+		emissora: q.get("e") || ""
+	};
+
+	// Aparência
+	const emissora = entrada.emissora || CONFIG.emissora;
+	$("nomeEmissora").textContent = emissora;
+	document.title = "Entrar ao vivo - " + emissora;
+	if (CONFIG.logo) { $("logo").src = CONFIG.logo; $("logo").hidden = false; $("nomeEmissora").hidden = true; $("logo").alt = emissora; }
+	if (CONFIG.cor) {
+		document.documentElement.style.setProperty("--cor", CONFIG.cor);
+		document.documentElement.style.setProperty("--cor-escura", "color-mix(in srgb, " + CONFIG.cor + " 80%, black)");
+	}
+	$("rodape").textContent = CONFIG.rodape;
+	if (!entrada.stream) $("avisoDemo").style.display = "block";
+	if (entrada.nome) $("nome").value = entrada.nome;
+	try { const salvo = localStorage.getItem("livecall-nome"); if (salvo && !entrada.nome) $("nome").value = salvo; } catch (e) {}
+
+	// Estado
+	const estado = { fone: null, mic: null, micId: "", micLabel: "", camId: "", camLabel: "", frente: true, fluxo: null, audioCtx: null, raf: 0 };
+
+	// Navegação
+	let passoAtual = 1;
+	function irPara(n) {
+		passoAtual = n;
+		document.querySelectorAll(".passo").forEach((s) => s.classList.toggle("ativo", Number(s.dataset.passo) === n));
+		document.querySelectorAll(".progresso span").forEach((s, i) => s.classList.toggle("feito", i < n));
+		window.scrollTo({ top: 0, behavior: "smooth" });
+	}
+	irPara(1);
+
+	// Passo 1
+	$("btnComecar").onclick = () => {
+		const nome = $("nome").value.trim();
+		if (!nome) { $("nome").focus(); $("nome").style.borderColor = "var(--cor)"; return; }
+		try { localStorage.setItem("livecall-nome", nome); } catch (e) {}
+		irPara(2);
+	};
+	$("nome").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnComecar").click(); });
+
+	// Passo 2
+	document.querySelectorAll("[data-fone]").forEach((b) => b.onclick = () => {
+		estado.fone = b.dataset.fone;
+		document.querySelectorAll("[data-fone]").forEach((x) => x.classList.toggle("marcada", x === b));
+		$("dicaSemFone").hidden = estado.fone !== "nao";
+		$("btnFones").disabled = false;
+	});
+	$("btnFones").onclick = () => irPara(3);
+
+	// Passo 3
+	function pararFluxo() {
+		if (estado.raf) cancelAnimationFrame(estado.raf);
+		estado.raf = 0;
+		if (estado.fluxo) estado.fluxo.getTracks().forEach((t) => t.stop());
+		estado.fluxo = null;
+		if (estado.audioCtx) { estado.audioCtx.close().catch(() => {}); estado.audioCtx = null; }
+	}
+
+	function mensagemErro(err) {
+		const nome = err && err.name;
+		if (nome === "NotAllowedError" || nome === "SecurityError")
+			return "<b>O acesso à câmera ou ao microfone foi bloqueado.</b><ul><li>Toque no cadeado ao lado do endereço do site e permita câmera e microfone.</li><li>Depois, recarregue a página.</li></ul>";
+		if (nome === "NotFoundError" || nome === "OverconstrainedError")
+			return "<b>Não encontramos câmera ou microfone.</b> Confira se estão conectados e tente de novo.";
+		if (nome === "NotReadableError")
+			return "<b>A câmera ou o microfone está sendo usado por outro aplicativo</b> (WhatsApp, Zoom, Meet...). Feche o outro aplicativo e tente de novo.";
+		return "<b>Não foi possível abrir a câmera e o microfone.</b> Tente usar o Google Chrome, ou o Safari no iPhone.";
+	}
+
+	async function abrir(constraints) {
+		pararFluxo();
+		const fluxo = await navigator.mediaDevices.getUserMedia(constraints);
+		estado.fluxo = fluxo;
+		return fluxo;
+	}
+
+	function medirNivel(fluxo) {
+		const trilha = fluxo.getAudioTracks()[0];
+		if (!trilha) return;
+		const Ctx = window.AudioContext || window.webkitAudioContext;
+		const ctx = new Ctx();
+		estado.audioCtx = ctx;
+		const fonte = ctx.createMediaStreamSource(new MediaStream([trilha]));
+		const analisador = ctx.createAnalyser();
+		analisador.fftSize = 512;
+		fonte.connect(analisador);
+		const dados = new Uint8Array(analisador.fftSize);
+		let ouviu = false;
+		const tick = () => {
+			analisador.getByteTimeDomainData(dados);
+			let pico = 0;
+			for (let i = 0; i < dados.length; i++) pico = Math.max(pico, Math.abs(dados[i] - 128));
+			const nivel = Math.min(100, Math.round((pico / 128) * 160));
+			$("nivel").style.width = nivel + "%";
+			if (nivel > 18 && !ouviu) {
+				ouviu = true;
+				$("textoNivel").textContent = "Ótimo, estamos ouvindo você!";
+				$("textoNivel").style.color = "var(--ok)";
+			}
+			estado.raf = requestAnimationFrame(tick);
+		};
+		if (ctx.state === "suspended") ctx.resume();
+		tick();
+	}
+
+	async function listarMicrofones() {
+		const disp = await navigator.mediaDevices.enumerateDevices();
+		const mics = disp.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
+		const sel = $("selMic");
+		sel.innerHTML = "";
+		const interno = /(built-?in|interno|integrado|internal|array|realtek|iphone|default|padr)/i;
+		mics.forEach((m, i) => {
+			const o = document.createElement("option");
+			o.value = m.deviceId;
+			o.textContent = m.label || "Microfone " + (i + 1);
+			sel.appendChild(o);
+		});
+		// Para microfone externo, sugere o primeiro que não parece ser o interno
+		const externo = mics.find((m) => m.label && !interno.test(m.label));
+		if (externo) sel.value = externo.deviceId;
+		return mics;
+	}
+
+	async function prepararMic(tipo) {
+		estado.mic = tipo;
+		document.querySelectorAll("[data-mic]").forEach((x) => x.classList.toggle("marcada", x.dataset.mic === tipo));
+		$("erroPermissao").hidden = true;
+		$("blocoMic").hidden = false;
+		$("textoNivel").textContent = "Fale alguma coisa: a barra verde deve se mexer.";
+		$("textoNivel").style.color = "";
+		$("btnMic").disabled = true;
+		try {
+			// Pede câmera e microfone juntos: o navegador pergunta uma vez só
+			let fluxo = await abrir({ audio: true, video: true }).catch(() => abrir({ audio: true, video: false }));
+			if (tipo === "externo") {
+				const mics = await listarMicrofones();
+				$("escolhaMic").hidden = false;
+				if (mics.length < 2) {
+					$("textoNivel").textContent = "Só encontramos um microfone. Confira se o microfone externo está conectado e toque em \"Microfone externo\" de novo.";
+				}
+				if ($("selMic").value) {
+					fluxo = await abrir({ audio: { deviceId: { exact: $("selMic").value } }, video: false });
+				}
+			} else {
+				$("escolhaMic").hidden = true;
+				fluxo = await abrir({ audio: true, video: false });
+			}
+			const trilha = fluxo.getAudioTracks()[0];
+			estado.micLabel = trilha ? trilha.label : "";
+			estado.micId = trilha && trilha.getSettings ? trilha.getSettings().deviceId || "" : "";
+			medirNivel(fluxo);
+			$("btnMic").disabled = false;
+		} catch (err) {
+			$("blocoMic").hidden = true;
+			$("erroPermissao").innerHTML = mensagemErro(err);
+			$("erroPermissao").hidden = false;
+			if (!entrada.stream) $("btnMic").disabled = false; // demonstração: deixa seguir
+		}
+	}
+
+	document.querySelectorAll("[data-mic]").forEach((b) => b.onclick = () => prepararMic(b.dataset.mic));
+	$("selMic").onchange = async () => {
+		try {
+			const fluxo = await abrir({ audio: { deviceId: { exact: $("selMic").value } }, video: false });
+			const trilha = fluxo.getAudioTracks()[0];
+			estado.micLabel = trilha ? trilha.label : "";
+			estado.micId = $("selMic").value;
+			medirNivel(fluxo);
+		} catch (err) {
+			$("erroPermissao").innerHTML = mensagemErro(err);
+			$("erroPermissao").hidden = false;
+		}
+	};
+	$("btnMic").onclick = () => { pararFluxo(); irPara(4); abrirCamera(); };
+
+	// Passo 4
+	const ehCelular = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+	async function abrirCamera() {
+		$("semVideo").hidden = false;
+		$("semVideo").textContent = "Abrindo a câmera…";
+		try {
+			const video = estado.camId && !ehCelular
+				? { deviceId: { exact: estado.camId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+				: { facingMode: estado.frente ? "user" : "environment", width: { ideal: 1280 }, height: { ideal: 720 } };
+			const fluxo = await abrir({ audio: false, video });
+			const v = $("previa");
+			v.srcObject = fluxo;
+			v.classList.toggle("traseira", ehCelular && !estado.frente);
+			const trilha = fluxo.getVideoTracks()[0];
+			estado.camLabel = trilha ? trilha.label : "";
+			estado.camId = trilha && trilha.getSettings ? trilha.getSettings().deviceId || estado.camId : estado.camId;
+			$("semVideo").hidden = true;
+
+			const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+			if (ehCelular) {
+				$("btnVirar").hidden = cams.length < 2;
+				$("escolhaCam").hidden = true;
+			} else {
+				$("btnVirar").hidden = true;
+				$("escolhaCam").hidden = cams.length < 2;
+				const sel = $("selCam");
+				sel.innerHTML = "";
+				cams.forEach((c, i) => {
+					const o = document.createElement("option");
+					o.value = c.deviceId;
+					o.textContent = c.label || "Câmera " + (i + 1);
+					sel.appendChild(o);
+				});
+				if (estado.camId) sel.value = estado.camId;
+			}
+		} catch (err) {
+			$("semVideo").innerHTML = "Não foi possível abrir a câmera.";
+		}
+	}
+	$("btnVirar").onclick = () => { estado.frente = !estado.frente; abrirCamera(); };
+	$("selCam").onchange = () => { estado.camId = $("selCam").value; abrirCamera(); };
+
+	// Entrar ao vivo
+	function montarLink() {
+		const base = CONFIG.vdoBase || (location.origin + "/");
+		const p = new URLSearchParams();
+		p.set("push", entrada.stream);
+		if (entrada.sala) p.set("room", entrada.sala);
+		if (entrada.senha) p.set("password", entrada.senha);
+		p.set("label", $("nome").value.trim());
+		p.set("ln", "pt-br");
+		p.set("webcam", "");
+		p.set("autostart", "");
+		p.set("cleanish", "");
+		if (estado.micLabel) p.set("audiodevice", estado.micLabel);
+		if (ehCelular) p.set("facing", estado.frente ? "user" : "environment");
+		else if (estado.camLabel) p.set("videodevice", estado.camLabel);
+		return base + "?" + p.toString().replace(/=(&|$)/g, "$1");
+	}
+
+	$("btnEntrar").onclick = () => {
+		pararFluxo();
+		$("previa").srcObject = null;
+		if (!entrada.stream) {
+			$("dicaDemo").hidden = false;
+			return;
+		}
+		$("quadro").src = montarLink();
+		$("telaAoVivo").classList.add("ativo");
+		$("textoConectado").textContent = estado.fone === "nao"
+			? "Conectado. Mantenha o volume baixo e aguarde a produção."
+			: "Conectado. Aguarde a produção chamar você.";
+	};
+
+	let sairArmado = 0;
+	$("btnSair").onclick = () => {
+		if (!sairArmado) {
+			$("btnSair").textContent = "Toque de novo para sair";
+			sairArmado = setTimeout(() => { sairArmado = 0; $("btnSair").textContent = "Sair"; }, 3000);
+			return;
+		}
+		clearTimeout(sairArmado); sairArmado = 0; $("btnSair").textContent = "Sair";
+		$("quadro").src = "about:blank";
+		$("telaAoVivo").classList.remove("ativo");
+		irPara(4);
+		abrirCamera();
+	};
+
+	if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+		$("erroPermissao").innerHTML = "<b>Este navegador não consegue abrir câmera e microfone.</b> Use o Google Chrome, ou o Safari no iPhone.";
+		$("erroPermissao").hidden = false;
+	}
+})();
+</script>
+</body>
+</html>

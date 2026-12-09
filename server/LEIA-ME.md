@@ -24,10 +24,12 @@ Conecte por SSH na VPS como root e rode:
 ```bash
 apt-get update && apt-get install -y git
 git clone --branch live-call --depth 1 https://github.com/Markinhomkoficial/webradioconquista.git /opt/live-call
-bash /opt/live-call/server/instalar-vps.sh SEUDOMINIO SEU-EMAIL
+bash /opt/live-call/server/instalar-vps.sh SEUDOMINIO SEU-EMAIL "NOME DA EMISSORA"
 ```
 
-Exemplo: `bash /opt/live-call/server/instalar-vps.sh radioconquista.com.br tecnico@radioconquista.com.br`
+Exemplo: `bash /opt/live-call/server/instalar-vps.sh radioconquista.com.br tecnico@radioconquista.com.br "Rádio Conquista"`
+
+Para usar o logo da emissora na página do convidado, coloque um arquivo `logo.png` em `server/convidado/` antes de rodar.
 
 O script verifica o DNS antes de instalar qualquer coisa. Se algum registro estiver errado, ele para e diz qual é.
 
@@ -35,11 +37,11 @@ O script verifica o DNS antes de instalar qualquer coisa. Se algum registro esti
 
 No final, o script mostra:
 
-- **Página do convidado:** `https://call.SEUDOMINIO`
+- **Página do convidado:** `https://call.SEUDOMINIO/entrar/`
 - **Sinalização** (para configurar no plugin): `wss://wss.SEUDOMINIO:443`
 - **Usuário e senha do TURN**, salvos em `/root/livecall-credenciais.txt`
 
-Para testar, abra `https://call.SEUDOMINIO` no celular e veja se a câmera abre.
+Para testar, abra `https://call.SEUDOMINIO/entrar/` no celular e siga os passos até ver a câmera.
 
 ## Manutenção
 
