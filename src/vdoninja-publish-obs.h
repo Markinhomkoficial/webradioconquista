@@ -16,7 +16,7 @@ inline bool isVdoNinjaPublishService(obs_service_t *service)
 	const char *type = obs_service_get_type(service);
 	if (!type)
 		return false;
-	if (std::strcmp(type, "vdoninja_service") == 0)
+	if (std::strcmp(type, "livecall_service") == 0)
 		return true;
 	if (std::strcmp(type, "rtmp_common") != 0)
 		return false;

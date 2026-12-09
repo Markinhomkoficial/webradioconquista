@@ -614,7 +614,7 @@ static int vdoninja_output_connect_time(void *data)
 
 // Output info structure
 obs_output_info vdoninja_output_info = {
-    .id = "vdoninja_output",
+    .id = "livecall_output",
     .flags = OBS_OUTPUT_AV | OBS_OUTPUT_ENCODED | OBS_OUTPUT_SERVICE,
     .get_name = vdoninja_output_getname,
     .create = vdoninja_output_create,

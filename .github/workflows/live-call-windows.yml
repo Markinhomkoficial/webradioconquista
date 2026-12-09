@@ -234,6 +234,9 @@ jobs:
             Write-Warning "O OBS nao chegou a carregar os plugins neste runner. Teste real inconclusivo."
             exit 0
           }
+          if ($text -match "Source 'livecall_|Output id 'livecall_|Dock id 'LiveCallDock'") {
+            throw "O Live Call carregou, mas algum ID entrou em conflito com outro plugin"
+          }
           if (-not ($text -match "live-call")) {
             throw "O OBS $version carregou os plugins, mas o Live Call nao aparece no log"
           }

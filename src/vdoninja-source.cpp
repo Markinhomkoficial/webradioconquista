@@ -54,7 +54,7 @@ const char *nativeVideoCodecName(NativeVideoCodec codec)
 	}
 }
 
-constexpr const char *kInternalNativeSourceId = "vdoninja_native_source_internal";
+constexpr const char *kInternalNativeSourceId = "livecall_native_source_internal";
 constexpr const char *kInternalNativeSourceSetting = "internal_native_receiver_source";
 constexpr int kViewRequestTimeoutMs = 15000;
 constexpr int kMinViewRequestGapMs = 1500;
@@ -754,7 +754,7 @@ static void vdoninja_source_defaults(obs_data_t *settings)
 }
 
 obs_source_info vdoninja_source_info = {
-    .id = "vdoninja_source",
+    .id = "livecall_source",
     .type = OBS_SOURCE_TYPE_INPUT,
     .output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_DO_NOT_DUPLICATE,
     .get_name = vdoninja_source_getname,

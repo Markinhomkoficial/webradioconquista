@@ -36,7 +36,7 @@ static const char *obs_module_text_vdo(const char *key)
 
 VDONinjaDock::VDONinjaDock(QWidget *parent) : QDockWidget(parent)
 {
-	setObjectName("VDONinjaStudioDock");
+	setObjectName("LiveCallDock");
 	setWindowTitle(obs_module_text_vdo("VDONinja.Studio.Title"));
 	setAllowedAreas(Qt::AllDockWidgetAreas);
 
@@ -450,7 +450,7 @@ QString VDONinjaDock::buildUrl(bool push) const
 	// While live, copy the immutable output snapshot, never unsent editor values.
 	obs_output_t *output = obs_frontend_get_streaming_output();
 	std::string liveUrl;
-	if (output && std::strcmp(obs_output_get_id(output), "vdoninja_output") == 0) {
+	if (output && std::strcmp(obs_output_get_id(output), "livecall_output") == 0) {
 		auto *vdo = static_cast<VDONinjaOutput *>(obs_obj_get_data(output));
 		if (vdo && vdo->isRunning()) {
 			const auto snap = vdo->getSettingsSnapshot();
@@ -575,7 +575,7 @@ void VDONinjaDock::onCopyWhepLink()
 	std::string token;
 	if (obs_frontend_streaming_active()) {
 		auto *output = obs_frontend_get_streaming_output();
-		if (output && std::strcmp(obs_output_get_id(output), "vdoninja_output") == 0) {
+		if (output && std::strcmp(obs_output_get_id(output), "livecall_output") == 0) {
 			auto *vdo = static_cast<VDONinjaOutput *>(obs_obj_get_data(output));
 			if (vdo)
 				token = vdo->getSettingsSnapshot().whepToken;
@@ -703,7 +703,7 @@ void VDONinjaDock::updateStats()
 		uint64_t bytes = obs_output_get_total_bytes(output);
 
 		const char *id = obs_output_get_id(output);
-		bool isVdo = id && strcmp(id, "vdoninja_output") == 0;
+		bool isVdo = id && strcmp(id, "livecall_output") == 0;
 		VDONinjaOutput *vdo = nullptr;
 		if (isVdo) {
 			vdo = static_cast<VDONinjaOutput *>(obs_obj_get_data(output));

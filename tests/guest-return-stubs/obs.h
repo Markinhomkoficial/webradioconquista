@@ -333,7 +333,7 @@ inline void obs_service_release(obs_service_t *s)
 }
 inline const char *obs_service_get_type(obs_service_t *)
 {
-	return "vdoninja_service";
+	return "livecall_service";
 }
 inline obs_data_t *obs_service_get_settings(obs_service_t *s)
 {

@@ -53,11 +53,11 @@ namespace
 {
 void syncCompatibilityServiceFields(obs_data_t *settings);
 
-constexpr const char *kVdoNinjaServiceType = "vdoninja_service";
+constexpr const char *kVdoNinjaServiceType = "livecall_service";
 constexpr const char *kVdoNinjaServiceName = "default_service";
 constexpr const char *kRtmpServicesModuleName = "rtmp-services";
 constexpr const char *kVdoCatalogServiceName = "VDO.Ninja";
-constexpr const char *kVdoNinjaControlCenterSourceId = "vdoninja_control_center";
+constexpr const char *kVdoNinjaControlCenterSourceId = "livecall_control_center";
 constexpr const char *kVdoNinjaControlCenterSourceName = "VDO.Ninja Control Center";
 constexpr const char *kVdoNinjaDocsHomeLink = "https://steveseguin.github.io/ninja-obs-plugin/";
 constexpr const char *kVdoNinjaQuickStartLink = "https://steveseguin.github.io/ninja-obs-plugin/#quick-start";
@@ -474,6 +474,11 @@ bool removeVdoCatalogRecommendations(std::string &catalog)
 
 void ensureRtmpCatalogHasVdoNinjaEntry(void)
 {
+	// Live Call: nao injeta o destino "VDO.Ninja" em Configuracoes > Transmissao.
+	// O retorno e os convidados sao controlados pelo painel do Live Call, e isso
+	// evita conflito com o plugin VDO.Ninja original se ele tambem estiver instalado.
+	if (true)
+		return;
 	obs_module_t *rtmpServicesModule = obs_get_module(kRtmpServicesModuleName);
 	if (!rtmpServicesModule) {
 		logWarning("rtmp-services module not found; cannot inject VDO.Ninja stream destination");
@@ -906,7 +911,7 @@ void destroyVdoDock(bool removeFromFrontend)
 
 	dock->shutdown();
 	if (removeFromFrontend) {
-		obs_frontend_remove_dock("VDONinjaStudioDock");
+		obs_frontend_remove_dock("LiveCallDock");
 	}
 	delete dock;
 	g_vdo_dock = nullptr;
@@ -1225,7 +1230,7 @@ void registerVdoNinjaService(void)
 	info.get_url = vdoninja_service_url;
 	info.get_key = vdoninja_service_key;
 	info.apply_encoder_settings = vdoninja_service_apply_encoder_settings;
-	info.get_output_type = [](void *) -> const char * { return "vdoninja_output"; };
+	info.get_output_type = [](void *) -> const char * { return "livecall_output"; };
 	info.get_supported_video_codecs = [](void *) -> const char ** { return vdoninja_video_codecs; };
 	info.get_protocol = vdoninja_service_protocol;
 	info.get_supported_audio_codecs = [](void *) -> const char ** { return vdoninja_audio_codecs; };
@@ -1445,7 +1450,7 @@ static void updateControlCenterStatus(obs_data_t *settings, ControlCenterContext
 		status << "Last error: " << lastError << "\n";
 	}
 
-	auto *typedOutput = (outputId && strcmp(outputId, "vdoninja_output") == 0)
+	auto *typedOutput = (outputId && strcmp(outputId, "livecall_output") == 0)
 	                        ? static_cast<VDONinjaOutput *>(obs_obj_get_data(output))
 	                        : nullptr;
 	if (typedOutput) {
@@ -1912,7 +1917,7 @@ static void vdoninja_control_center_defaults(obs_data_t *settings)
 }
 
 static obs_source_info vdoninja_control_center_source_info = {
-    .id = "vdoninja_control_center",
+    .id = "livecall_control_center",
     .type = OBS_SOURCE_TYPE_INPUT,
     .output_flags = OBS_SOURCE_CAP_DISABLED | OBS_SOURCE_DO_NOT_DUPLICATE,
     .get_name = vdoninja_control_center_getname,
@@ -2243,7 +2248,7 @@ bool obs_module_load(void)
 
 		try {
 			g_vdo_dock = new VDONinjaDock();
-			if (obs_frontend_add_custom_qdock("VDONinjaStudioDock", g_vdo_dock.data())) {
+			if (obs_frontend_add_custom_qdock("LiveCallDock", g_vdo_dock.data())) {
 				logInfo("Registered VDO.Ninja Studio Dock");
 			} else {
 				logWarning("Failed to register VDO.Ninja Studio Dock");

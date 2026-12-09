@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(live-call VERSION 0.1.1 LANGUAGES C CXX)
+project(live-call VERSION 0.1.2 LANGUAGES C CXX)
 
 # Plugin configuration
 set(PLUGIN_AUTHOR "Live Call (baseado no ninja-obs-plugin da VDO.Ninja Community)")

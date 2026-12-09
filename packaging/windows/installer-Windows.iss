@@ -60,7 +60,7 @@ Source: "{#MySourceDir}\README.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MySourceDir}\THIRD_PARTY_LICENSES.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 
 [InstallDelete]
-; Remove a copia da versao 0.1.0, que ficava no layout legado (bin\64bit)
+; Remove a copia das versoes 0.1.0 e anteriores, que ficava no layout legado (bin\64bit)
 Type: filesandordirs; Name: "{app}\bin"
 
 [UninstallDelete]

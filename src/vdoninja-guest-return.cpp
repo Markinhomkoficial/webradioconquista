@@ -160,8 +160,8 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 	obs_data_set_bool(data, "enable_remote", false);
 	obs_data_set_bool(data, "guest_return", true);
 	obs_data_set_int(data, "audio_encoder_index", 0);
-	service_ = obs_service_create("vdoninja_service", "VDO.Ninja Guest Return", data, nullptr);
-	output_ = obs_output_create("vdoninja_output", "VDO.Ninja Guest Return", data, nullptr);
+	service_ = obs_service_create("livecall_service", "VDO.Ninja Guest Return", data, nullptr);
+	output_ = obs_output_create("livecall_output", "VDO.Ninja Guest Return", data, nullptr);
 	obs_data_release(data);
 	if (!service_ || !output_) {
 		error_ = "GuestReturn.CreateFailed";

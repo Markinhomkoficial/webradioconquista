@@ -1877,7 +1877,7 @@ void logInfo(const char *format, ...)
 	char buffer[1024];
 	vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
-	blog(LOG_INFO, "[VDO.Ninja] %s", buffer);
+	blog(LOG_INFO, "[Live Call] %s", buffer);
 }
 
 void logWarning(const char *format, ...)
@@ -1887,7 +1887,7 @@ void logWarning(const char *format, ...)
 	char buffer[1024];
 	vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
-	blog(LOG_WARNING, "[VDO.Ninja] %s", buffer);
+	blog(LOG_WARNING, "[Live Call] %s", buffer);
 }
 
 void logError(const char *format, ...)
@@ -1897,7 +1897,7 @@ void logError(const char *format, ...)
 	char buffer[1024];
 	vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
-	blog(LOG_ERROR, "[VDO.Ninja] %s", buffer);
+	blog(LOG_ERROR, "[Live Call] %s", buffer);
 }
 
 void logDebug(const char *format, ...)
@@ -1907,7 +1907,7 @@ void logDebug(const char *format, ...)
 	char buffer[1024];
 	vsnprintf(buffer, sizeof(buffer), format, args);
 	va_end(args);
-	blog(LOG_DEBUG, "[VDO.Ninja] %s", buffer);
+	blog(LOG_DEBUG, "[Live Call] %s", buffer);
 }
 
 } // namespace vdoninja
